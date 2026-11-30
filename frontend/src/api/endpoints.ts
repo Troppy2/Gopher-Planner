@@ -20,8 +20,6 @@ import type {
   Transcript,
 } from "./types";
 
-const clone = <T>(v: T): T => structuredClone(v);
-
 export const getMyReports = () => apiRequest<{ reports: DataReport[] }>("/reports");
 export const createReport = (body: NewReport) => apiRequest<DataReport>("/reports", { method: "POST", json: body });
 
