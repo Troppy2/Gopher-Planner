@@ -46,7 +46,7 @@ export default function ProfileScreen() {
         standing: draft.standing,
         major: draft.major.trim(),
         creditLoad: draft.creditLoad ? Number(draft.creditLoad) : 15,
-        graduationTarget: draft.graduationTarget || profile?.graduationTarget || "Spring 2028",
+        graduationTarget: draft.graduationTarget || profile?.graduationTarget || "",
       }),
     onSuccess: (p) => {
       if (p.major !== profile?.major) usePlanDraft.getState().clear();

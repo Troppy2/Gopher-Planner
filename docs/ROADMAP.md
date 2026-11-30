@@ -8,11 +8,11 @@ This document distinguishes implemented foundations, partial work, and proposals
 
 | Tracking issue | Evidence in the current code | Remaining distinction |
 | --- | --- | --- |
-| [#4: frontend/backend integration](https://github.com/Troppy2/Gopher-Planner/issues/4) | Screens call the real API through `frontend/src/api/endpoints.ts`. | Some option lists still use bundled values. External professor/grade integrations are not implemented. |
+| [#4: frontend/backend integration](https://github.com/Troppy2/Gopher-Planner/issues/4) | Screens call the real API through `frontend/src/api/endpoints.ts`, including profile options from `GET /options`. | External professor/grade integrations are not implemented. |
 | [#7: backend expansion](https://github.com/Troppy2/Gopher-Planner/issues/7) | Models, Alembic revisions, parser/OCR, summary, coursework, and plan services/endpoints exist. | Operational hardening and broader data integrations remain separate work. |
-| [#9: majors/programs](https://github.com/Troppy2/Gopher-Planner/issues/9) | Versioned JSON requirements and `GET /programs` supply the major list. | This uses files rather than the issue's proposed programs table. Profile major strings are not fully restricted to that list, and non-CS programs remain unverified. |
+| [#9: majors/programs](https://github.com/Troppy2/Gopher-Planner/issues/9) | Versioned JSON requirements and `GET /programs` supply the major list. `GET /options` serves majors, standings and graduation targets, and `PUT /profile` rejects a changed value outside them. | This uses files rather than the issue's proposed programs table. A value saved before validation, or whose program was later retired, is kept until the user changes it. Non-CS programs remain unverified. |
 | [#10: full catalog](https://github.com/Troppy2/Gopher-Planner/issues/10) | Full dated exports and a repeatable importer populate SQLAlchemy `catalog_*` tables. Runtime no longer reads `courses.db`. | Scheduled refresh, richer offering semantics, and reliable exact-term availability are not complete. The old SQLite-swap proposal does not describe the current runtime. |
-| [#12: backend structure/correctness](https://github.com/Troppy2/Gopher-Planner/issues/12) | Services, repositories, schemas, session helpers, JSON error handlers, tests, and P0 API flows exist. | The issue bundles many independent items. Unused required `JWT_SECRET`, production serving, auth hardening, and choosing an API host remain unresolved. CI/CD workflows exist; see the README. |
+| [#12: backend structure/correctness](https://github.com/Troppy2/Gopher-Planner/issues/12) | Services, repositories, schemas, session helpers, JSON error handlers, tests, and P0 API flows exist. | The issue bundles many independent items. The unused `JWT_SECRET` setting and `pyjwt` dependency were removed. Production serving, auth hardening, and choosing an API host remain unresolved. CI/CD workflows exist; see the README. |
 
 Implementation references: [API routes](../backend/app/api/v1/), [services](../backend/app/services/), [models](../backend/app/models/), [catalog importer](../backend/scripts/import_catalog.py), [frontend endpoints](../frontend/src/api/endpoints.ts), and [data guide](../backend/data/README.md).
 
@@ -87,7 +87,7 @@ No registration handoff is implemented. Establish what the university supports b
 - Hosting the API: CD publishes the image and runs migrations, but deploys it only once a host's deploy hook is configured.
 - Operational monitoring, backup/restore and retention procedures. (`/ready` checks the database.)
 - Account/session management. Expired and revoked sessions are pruned at each sign-in; a scheduled cleanup for users who never return does not exist. Rate limits exist for sign-in, transcript upload and plan generation.
-- Finishing input-option validation and resolving remaining configuration/dependency cleanup.
+- Resolving remaining configuration/dependency cleanup.
 
 These are gaps, not claims of production safeguards already being provided.
 
