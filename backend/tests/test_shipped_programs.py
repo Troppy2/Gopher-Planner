@@ -116,3 +116,17 @@ def test_computer_science_requires_the_sourced_elective_total_and_csci_subminimu
     assert (total["requiredCredits"], total["matchedCredits"]) == (23, 12)
     assert result["cs-technical-total"]["completedStatus"] == "unsatisfied"
     assert result["cs-math-oriented"]["completedStatus"] == "satisfied"
+
+
+def test_every_shipped_program_flattens_into_requirements_with_options(shipped):
+    from app.services.program_graph import requirement_slots
+
+    for program in shipped:
+        # Some programs (individualized studies) have only advisor notes and no fixed courses.
+        assert all(slot["options"] for slot in requirement_slots(program)), program["id"]
+    cs = next(program for program in shipped
+              if program["id"] == "computer-science-bs" and program["catalogTerm"] == "Fall 2026")
+    labels = {slot["label"]: slot for slot in requirement_slots(cs)}
+    assert labels["Calculus I"]["kind"] == "choice"
+    assert labels["Introduction to Operating Systems"]["options"] == ["CSCI 4061"]
+    assert labels["Upper Division Writing Intensive within the major"]["constraints"][0]["minCourses"] == 1

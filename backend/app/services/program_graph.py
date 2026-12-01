@@ -98,7 +98,100 @@ def build_graph(program):
         "nodes": nodes,
         "edges": [{"source": source, "target": target, "alternative": alternative}
                   for (source, target), alternative in sorted(edges.items())],
+        "requirements": requirement_slots(program),
     }
+
+
+SET_RULES = {"count", "credits"}
+CONSTRAINT_KEYS = ("minCourses", "maxCourses", "minCredits", "maxCredits")
+
+
+def _is_set_rule(rule):
+    return rule["type"] in SET_RULES and bool(rule.get("courseSet"))
+
+
+def _constraint(rule):
+    out = {"type": rule["type"], "courseSet": rule["courseSet"]}
+    out.update({key: rule[key] for key in CONSTRAINT_KEYS if key in rule})
+    if rule.get("label"):
+        out["label"] = rule["label"]
+    return out
+
+
+def _preferred(children):
+    for child in children:
+        if child.get("preferred") or "preferred" in (child.get("label") or "").lower():
+            return child
+    return children[0]
+
+
+def _route_name(rule):
+    return rule.get("label") or rule.get("code") or "Another route"
+
+
+def requirement_slots(program):
+    """Flatten each group's rule tree into the requirements a student fills one at a time.
+
+    A slot is either one required course (``kind: "course"``) or a choice from a list of
+    courses with its count and credit constraints (``kind: "choice"``). Where a rule offers
+    whole alternative routes (an ``any`` over sequences), the preferred route is shown and
+    the others are named in ``alternatives``, so the chart never guesses which route a
+    student took. Totals placed beside structural rules in an ``all`` summarize their
+    siblings and are not repeated as slots. Review notes are not slots.
+    """
+    sets = program["courseSets"]
+    slots = []
+
+    def set_codes(rules):
+        codes = []
+        for rule in rules:
+            for code in sets.get(rule["courseSet"], {}).get("codes", []):
+                if code not in codes:
+                    codes.append(code)
+        return codes
+
+    def add(rule, group, label, kind, options, constraints, alternatives):
+        slot = {"id": rule["id"], "groupId": group["id"], "groupLabel": group["label"],
+                "category": group.get("category"), "label": label, "kind": kind,
+                "options": options, "constraints": constraints}
+        if alternatives:
+            slot["alternatives"] = alternatives
+        slots.append(slot)
+
+    def walk(rule, group, label, alternatives, own_label=True):
+        children = [child for child in rule.get("children", []) if child["type"] != "review"]
+        set_like = rule["type"] == "course" or _is_set_rule(rule) or (
+            rule["type"] in ("all", "any") and children
+            and (all(_is_set_rule(child) for child in children)
+                 or (rule["type"] == "any" and all(child["type"] == "course" for child in children))))
+        if own_label or set_like:
+            label = rule.get("label") or label
+        if rule["type"] == "course":
+            add(rule, group, rule.get("label"), "course", [rule["code"]], [], alternatives)
+        elif _is_set_rule(rule):
+            add(rule, group, label, "choice", set_codes([rule]), [_constraint(rule)], alternatives)
+        elif not set_like and rule["type"] == "any" and len(children) > 1:
+            chosen = _preferred(children)
+            others = [_route_name(child) for child in children if child is not chosen]
+            walk(chosen, group, label, {"requirement": label, "shown": _route_name(chosen), "others": others},
+                 own_label=False)
+        elif set_like and all(_is_set_rule(child) for child in children):
+            add(rule, group, label, "choice", set_codes(children), [_constraint(child) for child in children],
+                alternatives)
+        elif set_like and len(children) == 1:
+            add(children[0], group, label, "course", [children[0]["code"]], [], alternatives)
+        elif set_like:
+            codes = [child["code"] for child in children]
+            add(rule, group, label, "choice", codes, [{"type": "count", "minCourses": 1, "maxCourses": 1}],
+                alternatives)
+        else:
+            structural = [child for child in children if not _is_set_rule(child)]
+            for child in structural or children:
+                walk(child, group, label, alternatives)
+
+    for group in program["groups"]:
+        walk(group["rule"], group, group["label"], None)
+    return slots
 
 
 def program_graph(program_id, catalog_term=None):

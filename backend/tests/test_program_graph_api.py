@@ -117,3 +117,64 @@ def test_program_listing_includes_the_graph_id(client, make_user, login_as, prog
     login_as(make_user())
     listed = {item["name"]: item["id"] for item in client.get("/api/v1/programs").json["programs"]}
     assert listed["Rich Synthetic B.S."] == "rich-synthetic"
+
+
+def test_graph_lists_requirements_as_courses_and_choices(client, make_user, login_as, program_files):
+    login_as(make_user())
+    slots = graph(client).json["requirements"]
+    assert [(slot["groupId"], slot["kind"], slot["options"]) for slot in slots] == [
+        ("core", "course", ["TEST 1001"]),
+        ("core", "course", ["TEST 1002"]),
+        ("math", "course", ["MATH 1001"]),
+        ("electives", "choice", ["TEST 3001", "TEST 3002", "TEST 3003", "MATH 3001", "TEST 3900", "TEST 3901"]),
+    ]
+    electives = slots[-1]
+    assert electives["label"] == "Synthetic electives"
+    assert electives["constraints"] == [
+        {"type": "credits", "courseSet": "electives", "minCredits": 9},
+        {"type": "credits", "courseSet": "test-upper", "minCredits": 6},
+        {"type": "count", "courseSet": "math-electives", "minCourses": 1},
+        {"type": "count", "courseSet": "capped", "maxCourses": 1},
+    ]
+    # Review notes are not requirements a student schedules.
+    assert all(slot["groupId"] != "libed" for slot in slots)
+
+
+def test_alternative_routes_show_the_first_and_name_the_rest(client, make_user, login_as, program_files):
+    login_as(make_user())
+    first = graph(client).json["requirements"][0]
+    assert first["alternatives"] == {"requirement": "Synthetic core", "shown": "Sequence A",
+                                     "others": ["Substitution route"]}
+    assert "TEST 1003" not in [code for slot in graph(client).json["requirements"] for code in slot["options"]]
+
+
+def test_a_preferred_route_is_shown_over_the_first(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["groups"][0]["rule"]["children"][1]["preferred"] = True
+    write(base)
+    login_as(make_user())
+    first = graph(client).json["requirements"][0]
+    assert first["options"] == ["TEST 1003"]
+    assert first["alternatives"]["others"] == ["Sequence A"]
+
+
+def test_any_of_single_courses_is_one_choice(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["groups"][1]["rule"] = {"id": "calc-any", "type": "any", "label": "Calculus", "sourceRef": "synthetic",
+                                 "children": [{"id": "c1", "type": "course", "code": "MATH 1001", "sourceRef": "synthetic"},
+                                              {"id": "c2", "type": "course", "code": "MATH 3001", "sourceRef": "synthetic"}]}
+    write(base)
+    login_as(make_user())
+    slot = next(slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math")
+    assert (slot["label"], slot["kind"], slot["options"]) == ("Calculus", "choice", ["MATH 1001", "MATH 3001"])
+    assert slot["constraints"] == [{"type": "count", "minCourses": 1, "maxCourses": 1}]
+
+
+def test_totals_beside_structural_rules_are_not_extra_slots(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["groups"][1]["rule"]["children"].append(
+        {"id": "math-total", "type": "credits", "courseSet": "math-electives", "minCredits": 4, "sourceRef": "synthetic"})
+    write(base)
+    login_as(make_user())
+    math = [slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math"]
+    assert [slot["options"] for slot in math] == [["MATH 1001"]]
