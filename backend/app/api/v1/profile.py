@@ -6,6 +6,7 @@ from app.extensions import db
 from app.models import Plan, User
 from app.repositories.locks import lock_user
 from app.core.auth import check_request_origin, read_session
+from app.services.options import profile_choices
 
 profile_bp = Blueprint("profile", __name__, url_prefix="/api/v1")
 
@@ -68,6 +69,31 @@ def validate_profile_field(field: str, value: object) -> str | None:
     return None
 
 
+def validate_profile_choices(body: dict, user: User) -> str | None:
+    """Reject list-backed fields whose new value is not one of the current options.
+
+    Only changed, non-empty values are checked. An unchanged value is always accepted, so a
+    saved graduation target that has since passed, or a major whose program file was
+    retired, does not block saving the rest of the profile. An empty string clears the field.
+    """
+    changed = {
+        field: body[field]
+        for field in ("major", "standing", "graduationTarget")
+        if field in body
+        and body[field] != ""
+        and body[field] != (getattr(user, PROFILE_FIELDS[field]) or "")
+    }
+    if not changed:
+        return None
+
+    choices = profile_choices()
+    for field, value in changed.items():
+        if value not in choices[field]:
+            return f"{field} must be one of the options from GET /api/v1/options"
+
+    return None
+
+
 @profile_bp.get("/profile")
 def get_profile():
     try:
@@ -115,6 +141,11 @@ def update_profile():
                 return jsonify({"error": error}), 400
 
         user = lock_user(user_session.user.id)
+
+        choice_error = validate_profile_choices(body, user)
+        if choice_error:
+            db.session.rollback()
+            return jsonify({"error": choice_error}), 400
 
         if "major" in body and body["major"] != user.major:
             plan = db.session.scalar(db.select(Plan).where(Plan.user_id == user.id))

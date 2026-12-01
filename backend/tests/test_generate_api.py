@@ -239,8 +239,8 @@ def test_meeting_the_credit_goal_with_unmet_requirements_stays_visibly_incomplet
     assert any(group["projectedStatus"] == "unsatisfied" for group in groups)
 
 
-def test_unknown_major_generates_no_placements_with_a_warning(client, student, post_headers, app):
-    student(major="Undeclared synthetic")
+def test_unknown_major_generates_no_placements_with_a_warning(client, student, post_headers, app, stored_major):
+    stored_major(student(), "Undeclared synthetic")
     body = generate(client, post_headers).json
     assert (planned(body["plan"]), body["warnings"]) == ({}, ["program_requirements_unavailable"])
     assert rows(app)[0] == []

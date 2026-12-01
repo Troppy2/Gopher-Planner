@@ -86,12 +86,12 @@ def test_summary_api_returns_empty_metrics_for_signed_in_user(client, make_user,
                             "creditsTotal": 120, "percentComplete": None, "program": "", "source": ""}
 
 
-def test_summary_api_uses_only_signed_in_users_coursework(client, make_user, login_as, post_headers):
+def test_summary_api_uses_only_signed_in_users_coursework(client, make_user, login_as, post_headers, stored_major):
     first, second = make_user(), make_user()
     course = {"code": "CSCI 1001", "title": "Synthetic course", "credits": 4,
               "status": "done", "grade": "A-", "term": None}
     login_as(first)
-    assert client.put("/api/v1/profile", json={"major": "Synthetic program"}, headers=post_headers).status_code == 200
+    stored_major(first, "Synthetic program")
     assert client.put("/api/v1/coursework", json={"courses": [course], "skipped": False}, headers=post_headers).status_code == 200
     expected = {"gpa": 3.67, "gradedCredits": 4, "creditsCompleted": 4, "creditsTotal": 120,
                 "percentComplete": 3, "program": "Synthetic program", "source": "Based on the courses you entered"}
@@ -125,11 +125,11 @@ def test_summary_uses_the_confirmed_program_versions_total_credits(client, make_
     assert (summary["creditsTotal"], summary["percentComplete"]) == (30, 10)
 
 
-def test_summary_keeps_the_default_total_for_unknown_or_unavailable_program_versions(client, make_user, login_as, post_headers, program_files):
+def test_summary_keeps_the_default_total_for_unknown_or_unavailable_program_versions(client, make_user, login_as, post_headers, program_files, stored_major):
     user = make_user()
     login_as(user)
     client.put("/api/v1/profile", json={"major": "Rich Synthetic B.S."}, headers=post_headers)
     confirm_catalog_term(user, "Fall 2030")
     assert client.get("/api/v1/summary").json["creditsTotal"] == 120
-    client.put("/api/v1/profile", json={"major": "Unknown program"}, headers=post_headers)
+    stored_major(user, "Unknown program")
     assert client.get("/api/v1/summary").json["creditsTotal"] == 120

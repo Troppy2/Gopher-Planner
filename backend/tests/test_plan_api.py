@@ -168,8 +168,8 @@ def test_unconfirmed_version_lists_supported_terms_without_applying_requirements
     assert "program_version_unconfirmed" in plan["warnings"]
 
 
-def test_unknown_major_has_no_versions_and_a_clear_warning(client, planner):
-    planner(major="Undeclared synthetic")
+def test_unknown_major_has_no_versions_and_a_clear_warning(client, planner, stored_major):
+    stored_major(planner(), "Undeclared synthetic")
     plan = client.get("/api/v1/plan").json
     assert (plan["catalogTerm"], plan["availableCatalogTerms"], plan["requirementProgress"]) == (None, [], [])
     assert plan["warnings"] == ["program_requirements_unavailable"]
@@ -234,8 +234,8 @@ def test_put_adds_a_catalog_only_course_as_an_elective_with_reload_warnings(clie
     assert "catalog_version_unverified" in course["metadataWarnings"]
 
 
-def test_unknown_major_can_save_catalog_only_plans_without_a_version(client, planner, post_headers, app):
-    planner(major="Undeclared synthetic")
+def test_unknown_major_can_save_catalog_only_plans_without_a_version(client, planner, post_headers, app, stored_major):
+    stored_major(planner(), "Undeclared synthetic")
     response = put(client, post_headers, [{"code": "CSCI 1001", "status": "plan", "term": "Fall 2027"}])
     assert response.status_code == 200 and response.json["catalogTerm"] is None
     assert stored(app) == ([("CSCI 1001", "Fall 2027", "user")], [None])
