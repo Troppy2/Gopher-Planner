@@ -140,7 +140,7 @@ def get_course(code: str):
         return auth_error
 
     try:
-        row = catalog.get_course(code.strip().upper())
+        row = catalog.get_course(code.replace('%20', ' ').strip().upper())
         if row is None:
             return jsonify({"error": "Course not found"}), 404
         course = serialize_course(row)
