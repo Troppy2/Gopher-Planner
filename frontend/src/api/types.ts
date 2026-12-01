@@ -264,6 +264,56 @@ export interface ProgramSummary {
   reviewed: boolean;
 }
 
+export interface ProgramGraphNode {
+  code: string;
+  title: string | null;
+  minimumCredits: number | null;
+  maximumCredits: number | null;
+  groups: { id: string; label: string; category: string }[];
+  prerequisiteState: string;
+  outsidePrerequisites: string[];
+}
+
+export interface ProgramGraphEdge {
+  source: string;
+  target: string;
+  /** The source is one of several courses that each satisfy the prerequisite. */
+  alternative: boolean;
+  /** The source may be taken in the same term as the target. */
+  concurrent?: boolean;
+}
+
+export interface RequirementConstraint {
+  type: "count" | "credits";
+  courseSet?: string;
+  minCourses?: number;
+  maxCourses?: number;
+  minCredits?: number;
+  maxCredits?: number;
+  label?: string;
+}
+
+/** One requirement a student fills: a required course, or a choice from a course list. */
+export interface RequirementSlot {
+  id: string;
+  groupId: string;
+  groupLabel: string;
+  category: string | null;
+  label: string | null;
+  kind: "course" | "choice";
+  options: string[];
+  constraints: RequirementConstraint[];
+  /** Set when the rule offers whole alternative routes; only the preferred one is listed. */
+  alternatives?: { requirement: string | null; shown: string; others: string[] };
+}
+
+export interface ProgramGraph {
+  program: { id: string; name: string; catalogTerm: TermId; reviewed: boolean };
+  nodes: ProgramGraphNode[];
+  edges: ProgramGraphEdge[];
+  requirements: RequirementSlot[];
+}
+
 export interface PlanChange {
   code: string;
   status: CourseStatus;

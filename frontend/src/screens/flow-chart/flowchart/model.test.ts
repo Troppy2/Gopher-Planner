@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { baseCode, buildFlowModel, isSinglePick, ruleLines } from "./model";
+import type { FlowCardItem, FlowCourseItem } from "./model";
+import { course, graph } from "./fixtures";
+
+const byId = (items: ReturnType<typeof buildFlowModel>["items"]) => new Map(items.map((i) => [i.id, i]));
+
+describe("buildFlowModel", () => {
+  it("draws honors twins as one course and unmade choices as cards", () => {
+    const items = byId(buildFlowModel(graph, []).items);
+    const intro = items.get("intro") as FlowCourseItem;
+    expect(intro.kind).toBe("course");
+    expect(intro.code).toBe("CSCI 1133");
+    expect(intro.otherOptions).toEqual([]);
+    expect(intro.status).toBe("none");
+    const calc = items.get("calc1") as FlowCardItem;
+    expect(calc.kind).toBe("card");
+    expect(calc.singlePick).toBe(true);
+    expect(calc.rules).toEqual(["Choose 1"]);
+  });
+
+  it("shows the course a student chose, with the other options named", () => {
+    const items = byId(buildFlowModel(graph, [course("MATH 1371", "done", "Fall 2025"), course("CSCI 1133H", "prog", "Fall 2026")]).items);
+    const calc = items.get("calc1") as FlowCourseItem;
+    expect([calc.kind, calc.code, calc.status, calc.otherOptions]).toEqual(["course", "MATH 1371", "done", ["MATH 1271"]]);
+    const intro = items.get("intro") as FlowCourseItem;
+    expect([intro.code, intro.status, intro.term]).toEqual(["CSCI 1133H", "prog", "Fall 2026"]);
+  });
+
+  it("keeps the most advanced status when a course appears twice in the plan", () => {
+    const items = byId(buildFlowModel(graph, [course("CSCI 2021", "plan", "Spring 2027"), course("CSCI 2021", "done", "Fall 2025")]).items);
+    expect((items.get("arch") as FlowCourseItem).status).toBe("done");
+  });
+
+  it("lists picked electives on the card and gives the card no edges", () => {
+    const model = buildFlowModel(graph, [course("CSCI 5521", "plan", "Fall 2027")]);
+    const card = byId(model.items).get("electives") as FlowCardItem;
+    expect(card.singlePick).toBe(false);
+    expect(card.picked).toEqual([{ code: "CSCI 5521", status: "plan", term: "Fall 2027" }]);
+    expect(card.rules).toEqual(["23 credits", "11 of those credits with a CSCI designator"]);
+    expect(model.edges.some((e) => e.target === "electives" || e.source === "electives")).toBe(false);
+  });
+
+  it("maps course edges onto items, merging honors twins and choice options", () => {
+    const { edges } = buildFlowModel(graph, []);
+    expect(edges).toEqual([
+      { source: "intro", target: "data", alternative: true, concurrent: false },
+      { source: "data", target: "arch", alternative: false, concurrent: false },
+      { source: "arch", target: "os", alternative: false, concurrent: false },
+      { source: "discrete", target: "algo", alternative: false, concurrent: false },
+      { source: "data", target: "algo", alternative: false, concurrent: false },
+      { source: "calc1", target: "calc2", alternative: true, concurrent: false },
+    ]);
+  });
+
+  it("keeps an edge concurrent only if every merged course allows the same term", () => {
+    const g = { ...graph, edges: [
+      { source: "MATH 1271", target: "CSCI 1933", alternative: true, concurrent: true },
+      { source: "MATH 1371", target: "CSCI 1933", alternative: true, concurrent: true },
+      { source: "CSCI 1133", target: "CSCI 1933", alternative: false, concurrent: true },
+      { source: "CSCI 1133H", target: "CSCI 1933", alternative: false },
+    ] };
+    expect(buildFlowModel(g, []).edges).toEqual([
+      { source: "calc1", target: "data", alternative: true, concurrent: true },
+      { source: "intro", target: "data", alternative: false, concurrent: false },
+    ]);
+  });
+
+  it("does not draw the same course twice when two requirements list it", () => {
+    const dup = { ...graph, requirements: [...graph.requirements, { ...graph.requirements[5], id: "arch-again" }] };
+    const items = buildFlowModel(dup, []).items;
+    expect(items.filter((i) => i.kind === "course" && i.code === "CSCI 2021")).toHaveLength(1);
+  });
+});
+
+describe("rules", () => {
+  it("recognizes a single pick only on one course set", () => {
+    expect(isSinglePick([{ type: "count", courseSet: "a", minCourses: 1 }, { type: "count", courseSet: "a", maxCourses: 1 }])).toBe(true);
+    expect(isSinglePick([{ type: "count", courseSet: "a", minCourses: 1 }, { type: "count", courseSet: "b", maxCourses: 1 }])).toBe(false);
+    expect(isSinglePick([{ type: "credits", courseSet: "a", minCredits: 23 }])).toBe(false);
+  });
+
+  it("writes short rule lines", () => {
+    expect(ruleLines([{ type: "count", minCourses: 1 }], false)).toEqual(["Choose at least 1"]);
+    expect(ruleLines([{ type: "credits", minCredits: 1 }], false)).toEqual(["1 credit"]);
+    expect(ruleLines([{ type: "count", maxCourses: 2 }], false)).toEqual(["At most 2 courses"]);
+  });
+
+  it("strips the honors suffix only", () => {
+    expect(baseCode("CSCI 1133H")).toBe("CSCI 1133");
+    expect(baseCode("CSCI 3081W")).toBe("CSCI 3081W");
+    expect(baseCode("MATH 1571H")).toBe("MATH 1571");
+  });
+});
