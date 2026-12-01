@@ -31,11 +31,11 @@ def test_graph_edges_follow_prerequisites_and_mark_alternatives(client, make_use
     login_as(make_user())
     edges = graph(client).json["edges"]
     assert edges == [
-        {"source": "MATH 1001", "target": "MATH 3001", "alternative": False},
-        {"source": "TEST 1001", "target": "TEST 1002", "alternative": False},
-        {"source": "TEST 1002", "target": "TEST 3001", "alternative": False},
-        {"source": "TEST 1002", "target": "TEST 3002", "alternative": True},
-        {"source": "TEST 1003", "target": "TEST 3002", "alternative": True},
+        {"source": "MATH 1001", "target": "MATH 3001", "alternative": False, "concurrent": False},
+        {"source": "TEST 1001", "target": "TEST 1002", "alternative": False, "concurrent": False},
+        {"source": "TEST 1002", "target": "TEST 3001", "alternative": False, "concurrent": False},
+        {"source": "TEST 1002", "target": "TEST 3002", "alternative": True, "concurrent": False},
+        {"source": "TEST 1003", "target": "TEST 3002", "alternative": True, "concurrent": False},
     ]
 
 
@@ -178,3 +178,18 @@ def test_totals_beside_structural_rules_are_not_extra_slots(client, make_user, l
     login_as(make_user())
     math = [slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math"]
     assert [slot["options"] for slot in math] == [["MATH 1001"]]
+
+
+def test_concurrent_prerequisites_are_marked(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["courseMetadata"]["TEST 1002"]["prerequisites"] = {"sourceRef": "synthetic", "expression": {
+        "type": "all_of", "requirements": [
+            {"type": "course", "course_code": "TEST 1001", "concurrent": True},
+            {"type": "course", "course_code": "MATH 1001", "concurrent": True},
+            {"type": "course", "course_code": "MATH 1001"}]}}
+    write(base)
+    login_as(make_user())
+    edges = {(e["source"], e["target"]): e for e in graph(client).json["edges"]}
+    assert edges[("TEST 1001", "TEST 1002")]["concurrent"] is True
+    # Required first anywhere in the expression wins over a concurrent mention.
+    assert edges[("MATH 1001", "TEST 1002")]["concurrent"] is False

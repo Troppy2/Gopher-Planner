@@ -52,13 +52,14 @@ def group_memberships(program):
 
 
 def prerequisite_links(expression, *, alternative=False):
-    """Yield (code, alternative) for every course in an expression. ``alternative`` marks
-    courses that sit under an any_of, so one of several choices is enough."""
+    """Yield (code, alternative, concurrent) for every course in an expression. ``alternative``
+    marks courses that sit under an any_of, so one of several choices is enough; ``concurrent``
+    marks courses that may be taken in the same term."""
     if not isinstance(expression, dict):
         return
     kind = expression.get("type")
     if kind == "course" and expression.get("course_code"):
-        yield expression["course_code"], alternative
+        yield expression["course_code"], alternative, bool(expression.get("concurrent"))
     for child in expression.get("requirements") or []:
         yield from prerequisite_links(child, alternative=alternative or kind == "any_of")
 
@@ -81,13 +82,15 @@ def build_graph(program):
                       "maximumCredits": record["maximumCredits"], "offered": record["offered"],
                       "groups": memberships.get(code, []), "metadataSource": record["metadataSource"],
                       "prerequisiteState": prerequisites["state"], "metadataWarnings": record["metadataWarnings"]})
-        for source, alternative in prerequisite_links(prerequisites["expression"]):
+        for source, alternative, concurrent in prerequisite_links(prerequisites["expression"]):
             if source == code:
                 continue
             if source in known:
                 key = (source, code)
-                # A course required outright anywhere in the expression is not optional.
-                edges[key] = edges.get(key, True) and alternative
+                # A course required outright anywhere in the expression is not optional, and one
+                # that must come first anywhere cannot share the term.
+                was_alternative, was_concurrent = edges.get(key, (True, True))
+                edges[key] = (was_alternative and alternative, was_concurrent and concurrent)
             else:
                 outside.setdefault(code, set()).add(source)
     for node in nodes:
@@ -96,8 +99,8 @@ def build_graph(program):
         "program": {"id": program["id"], "name": program["name"], "catalogTerm": program["catalogTerm"],
                     "reviewed": program.get("officialProgramId") in REVIEWED_PROGRAM_IDS},
         "nodes": nodes,
-        "edges": [{"source": source, "target": target, "alternative": alternative}
-                  for (source, target), alternative in sorted(edges.items())],
+        "edges": [{"source": source, "target": target, "alternative": alternative, "concurrent": concurrent}
+                  for (source, target), (alternative, concurrent) in sorted(edges.items())],
         "requirements": requirement_slots(program),
     }
 
