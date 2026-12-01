@@ -53,6 +53,19 @@ def catalog_subjects():
     return sorted({subject.strip().upper() for subject in rows if subject and subject.strip()})
 
 
+def graduation_targets():
+    return future_terms(current_term(today()), GRADUATION_TARGET_TERMS)
+
+
+def profile_choices():
+    """Allowed values for profile fields chosen from a list, keyed by profile field name."""
+    return {
+        "major": {program["name"] for program in list_programs()},
+        "standing": set(STANDINGS),
+        "graduationTarget": set(graduation_targets()),
+    }
+
+
 def get_options():
     programs = list_programs()
     majors = [program["name"] for program in programs]
@@ -60,7 +73,7 @@ def get_options():
         "majors": majors,
         "unverifiedMajors": [program["name"] for program in programs if not program["reviewed"]],
         "standings": list(STANDINGS),
-        "graduationTargets": future_terms(current_term(today()), GRADUATION_TARGET_TERMS),
+        "graduationTargets": graduation_targets(),
         "subjects": catalog_subjects(),
         "careers": {major: list(CAREERS[major]) for major in majors if major in CAREERS},
     }

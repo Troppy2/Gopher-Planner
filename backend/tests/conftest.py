@@ -96,6 +96,22 @@ def make_user(app):
 
 
 @pytest.fixture
+def stored_major(app):
+    """Write a major straight to the database, as a legacy or retired value would be stored.
+
+    PUT /profile only accepts majors from GET /options, so tests of how other endpoints
+    handle an unsupported major set it here instead.
+    """
+    from app.extensions import db
+
+    def store(user, major):
+        user.major = major
+        db.session.commit()
+
+    return store
+
+
+@pytest.fixture
 def login_as(app, client):
     from app.api.v1.auth import hash_session_token
     from app.extensions import db
