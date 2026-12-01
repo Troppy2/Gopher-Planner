@@ -1,11 +1,12 @@
 import { http, HttpResponse } from "msw";
-import { expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import { api, server } from "@/test/server";
 import { renderWithProviders } from "@/test/render";
 import { actionPlan, actionProfile } from "@/test/planning";
 import { usePlanDraft } from "@/features/plan/plan.store";
 import FlowChartScreen from "./FlowChartScreen";
+import { graph } from "./flowchart/fixtures";
 
 it("keeps the user's scroll position when generation finishes", async () => {
   usePlanDraft.getState().clear();
@@ -32,4 +33,63 @@ it("keeps the user's scroll position when generation finishes", async () => {
     vi.unstubAllGlobals();
     usePlanDraft.getState().clear();
   }
+});
+
+describe("Graph tab", () => {
+  const programs = { programs: [{ id: "cs", name: "CS", officialName: "CS", catalogTerms: ["Fall 2026"], reviewed: true }] };
+  const serve = (profile: Partial<typeof actionProfile>, plan: Partial<typeof actionPlan>, graphResponse: () => Response) => {
+    let graphCalls = 0;
+    server.use(
+      http.get(api("/plan"), () => HttpResponse.json({ ...actionPlan, ...plan })),
+      http.get(api("/profile"), () => HttpResponse.json({ ...actionProfile, ...profile })),
+      http.get(api("/summary"), () => HttpResponse.json({ creditsCompleted: 0, creditsTotal: 24 })),
+      http.get(api("/programs"), () => HttpResponse.json(programs)),
+      http.get(api("/programs/cs/graph"), () => { graphCalls++; return graphResponse(); }),
+    );
+    return () => graphCalls;
+  };
+  beforeEach(() => usePlanDraft.getState().clear());
+
+  it("asks for a major when the profile has none", async () => {
+    serve({ major: "" }, {}, () => HttpResponse.json(graph));
+    renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
+    expect(await screen.findByText("Pick your major to see its flowchart")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open settings" })).toHaveAttribute("href", "/settings");
+  });
+
+  it("asks for a catalog year before loading the graph", async () => {
+    const calls = serve({ major: "CS" }, { catalogTerm: null, availableCatalogTerms: ["Fall 2026"] }, () => HttpResponse.json(graph));
+    renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
+    expect(await screen.findByText("Pick your catalog year to see the flowchart")).toBeInTheDocument();
+    expect(calls()).toBe(0);
+  });
+
+  it("treats catalog_term_required like a missing catalog year", async () => {
+    serve({ major: "CS" }, { catalogTerm: "Fall 2026" },
+      () => HttpResponse.json({ error: "Select a catalog term for this program", code: "catalog_term_required" }, { status: 400 }));
+    renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
+    expect(await screen.findByText("Pick your catalog year to see the flowchart")).toBeInTheDocument();
+  });
+
+  it("warns when the program's requirements aren't reviewed", async () => {
+    serve({ major: "CS" }, { catalogTerm: "Fall 2026" },
+      () => HttpResponse.json({ ...graph, program: { ...graph.program, reviewed: false } }));
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    try {
+      renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
+      expect(await screen.findByText("These requirements aren't reviewed yet")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("doesn't request programs on the Semesters tab", async () => {
+    let programCalls = 0;
+    serve({ major: "CS" }, { catalogTerm: "Fall 2026", availableCatalogTerms: ["Fall 2026"] }, () => HttpResponse.json(graph));
+    server.use(http.get(api("/programs"), () => { programCalls++; return HttpResponse.json(programs); }));
+    renderWithProviders(<FlowChartScreen />, { route: "/" });
+    await screen.findByRole("radio", { name: /Semesters/ });
+    await screen.findByLabelText("Catalog year");
+    expect(programCalls).toBe(0);
+  });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { CalendarDays, Maximize, Minus, Network, Plus, RefreshCw } from "lucide-react";
 import { Button, Callout, EmptyState, IconButton, SegmentedControl, Select } from "@/ui";
 import { usePlan } from "@/features/plan/usePlan";
@@ -12,6 +12,7 @@ import { SemesterView } from "./components/SemesterView";
 import { GraphCanvas } from "./components/GraphCanvas";
 import { PlannerSkeleton } from "@/features/loading/ScreenSkeletons";
 import type { GraphControls } from "./components/GraphCanvas";
+import { useProgramFlow, type ProgramFlowState } from "./flowchart/useProgramFlow";
 import "./flow-chart.css";
 
 
@@ -27,6 +28,7 @@ export default function FlowChartScreen() {
   const reduced = useReducedMotion();
   const graph = useRef<GraphControls>(null);
   const buildRequested = useRef(false);
+  const flow = useProgramFlow({ major: profile?.major, catalogTerm, courses, enabled: view === "graph" && !!plan && !!profile });
 
   const setParam = (key: string, value: string | null) => {
     setParams(
@@ -250,11 +252,53 @@ export default function FlowChartScreen() {
               Locked
             </li>
           </ul>
-          <GraphCanvas ref={graph} courses={courses} terms={plan.terms} selected={course.code} onSelect={onSelect} reducedMotion={reduced} />
-          <p className="hint graph-hint">Ctrl/Cmd + scroll to zoom. Drag a course to pin it.</p>
+          {flow.kind === "ready" ? <>
+            {!flow.graph.program.reviewed && (
+              <Callout tone="warn" title="These requirements aren't reviewed yet">
+                {flow.graph.program.name} was mapped from the catalog automatically. Check it against your APAS report.
+              </Callout>
+            )}
+            <GraphCanvas ref={graph} courses={courses} terms={plan.terms} selected={course.code} onSelect={onSelect} reducedMotion={reduced} />
+            <p className="hint graph-hint">Ctrl/Cmd + scroll to zoom. Drag a course to pin it.</p>
+          </> : <FlowStateMessage state={flow} hasTerms={plan.availableCatalogTerms.length > 0} />}
         </>
       )}
     </div>
   );
 }
 
+
+/** Everything the Graph tab shows before the program graph is ready. */
+function FlowStateMessage({ state, hasTerms }: { state: Exclude<ProgramFlowState, { kind: "ready" }>; hasTerms: boolean }) {
+  switch (state.kind) {
+    case "loading":
+      return <PlannerSkeleton view="graph" />;
+    case "no-major":
+      return (
+        <EmptyState title="Pick your major to see its flowchart" action={<Link className="btn" to="/settings">Open settings</Link>}>
+          The flowchart shows every course in your major and the prerequisites that connect them.
+        </EmptyState>
+      );
+    case "unknown-major":
+      return (
+        <EmptyState title="No flowchart for this major yet" action={<Link className="btn" to="/settings">Open settings</Link>}>
+          We don't have requirements for {state.major}. Check the major in your settings.
+        </EmptyState>
+      );
+    case "needs-term":
+      return (
+        <EmptyState title="Pick your catalog year to see the flowchart">
+          {hasTerms ? "Choose it above. Use the year on your APAS report." : "Your major has no catalog year we support yet."}
+        </EmptyState>
+      );
+    case "error":
+      return (
+        <EmptyState
+          title="We couldn't load the flowchart"
+          action={<Button onClick={state.retry}><RefreshCw className="ic sm" aria-hidden />Try again</Button>}
+        >
+          {state.message}
+        </EmptyState>
+      );
+  }
+}

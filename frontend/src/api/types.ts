@@ -258,6 +258,7 @@ export interface Coursework {
 }
 
 export interface ProgramSummary {
+  id: string;
   name: string;
   officialName: string;
   catalogTerms: TermId[];
