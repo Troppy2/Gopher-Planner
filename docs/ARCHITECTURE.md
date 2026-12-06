@@ -244,7 +244,7 @@ Only official program ID `019627107` is marked reviewed. Program loaders cache v
 
 ### Requirement evaluation
 
-[`requirements.py`](../backend/app/services/requirements.py) evaluates rule trees using completed and projected evidence. Rules can express specific courses, alternatives, grouped requirements, set-based counts/credits, and review conditions. Grade policy, attempt selection, and explicitly sourced sharing declarations affect which evidence qualifies.
+[`requirements.py`](../backend/app/services/requirements.py) evaluates rule trees using completed and projected evidence. Rules can express specific courses, alternatives, grouped requirements, set-based counts/credits, and review conditions. Grade policy, attempt selection, and explicitly sourced sharing declarations affect which evidence qualifies. Overlay groups (upper division writing intensive within the major) read every course without consuming any, so a writing intensive course can also count toward the requirement it was taken for.
 
 Allocation is deterministic and greedy. Specific rules claim evidence before broader alternatives where the evaluation policy requires it. Reuse across groups is allowed only through the corresponding sharing declaration. Unresolved conditions remain `needs_review` rather than becoming fabricated passes or failures.
 

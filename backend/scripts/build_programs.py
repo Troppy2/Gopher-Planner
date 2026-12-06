@@ -26,6 +26,9 @@ from app.services.requisites import load_enforced, load_reviewed, resolve_prereq
 COURSE_LIST_CONDITIONS = {"minimumCredits", "completeVariableCoursesAndVariableCredits", "completedAllOf",
                           "completedAnyOf", "completedAtLeastXOf"}
 MAX_COMBINATIONS = 20
+WRITING_INTENSIVE = re.compile(r"\bwriting[\s-]+intensive\b", re.I)
+# The official wordings that let a writing intensive course also count toward the major's other requirements.
+ALSO_COUNTS = re.compile(r"\bmay\s+also\s+(?:fulfill|satisfy)\s+other\b|\bsatisfied\s+within\s+the\s+core\s+major\s+requirements\b", re.I)
 REVIEW_SUFFIX = "Verify this requirement with your advisor or APAS."
 
 
@@ -403,6 +406,14 @@ class Builder:
         self.ids.discard(identity)
 
 
+def overlays_other_requirements(name, section):
+    """True for an upper division writing intensive section whose official text says its courses may also
+    count toward other major requirements. Such a group checks the major's courses without consuming them."""
+    if not WRITING_INTENSIVE.search(name):
+        return False
+    return any(ALSO_COUNTS.search(plain(rule.get("description") or "")) for rule in section.get("rules") or [])
+
+
 def category(name):
     lowered = name.lower()
     if any(word in lowered for word in ("math", "statistic", "calculus")):
@@ -450,8 +461,11 @@ def build_program(record, courses, *, overlay=None, enforced=None, reviewed=None
                 continue
         rule = rules[0] if len(rules) == 1 else {"id": builder.uid(f"r-{section.get('id')}"), "type": "all",
                                                    "allowReuse": False, "sourceRef": "program", "children": rules}
-        groups.append({"id": builder.uid(f"g-{section.get('id')}"), "label": name, "category": category(name),
-                       "sourceRef": "program", "rule": rule})
+        group = {"id": builder.uid(f"g-{section.get('id')}"), "label": name, "category": category(name),
+                 "sourceRef": "program", "rule": rule}
+        if overlays_other_requirements(name, section):
+            group["overlay"] = True
+        groups.append(group)
     level_labels = {"programRequirements": "Additional program requirements",
                     "programAdmissionRequirements": "Program admission requirements"}
     for level in record.get("requirement_levels") or []:

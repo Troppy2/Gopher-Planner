@@ -115,7 +115,8 @@ def validate_groups(program):
             require(text(node["message"]), "Review rules require an explanation")
 
     for group in program["groups"]:
-        shape(group, {"id", "label", "category", "sourceRef", "rule"}, {"gradePolicy"}, location="requirement group")
+        shape(group, {"id", "label", "category", "sourceRef", "rule"}, {"gradePolicy", "overlay"}, location="requirement group")
+        require(isinstance(group.get("overlay", False), bool), "overlay must be boolean")
         register(group)
         require(isinstance(group["category"], str) and group["category"] in {"Major core", "Math and stats", "Elective", "Liberal ed"},
                 "Unknown requirement category")
@@ -135,6 +136,7 @@ def validate_allocation_declarations(program):
     sharing = program.get("sharing", [])
     require(isinstance(sharing, list), "sharing must be a list")
     group_ids = {group["id"] for group in program["groups"]}
+    overlays = {group["id"] for group in program["groups"] if group.get("overlay") is True}
     declarations = set()
     for entry in sharing:
         shape(entry, {"groups", "sourceRef"}, location="sharing declaration")
@@ -142,6 +144,7 @@ def validate_allocation_declarations(program):
         groups = entry["groups"]
         require(isinstance(groups, list) and len(groups) >= 2, "Sharing requires at least two groups")
         require(all(text(group) and group in group_ids for group in groups), "Unknown sharing group")
+        require(not set(groups) & overlays, "Overlay groups never consume evidence, so they cannot be shared")
         require(len(groups) == len(set(groups)), "Sharing groups must be distinct")
         key = tuple(sorted(groups))
         require(key not in declarations, "Duplicate sharing declaration")

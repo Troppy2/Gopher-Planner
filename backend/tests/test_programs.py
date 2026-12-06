@@ -356,3 +356,54 @@ def test_one_malformed_seed_file_fails_every_lookup_in_that_directory_loudly(tmp
     programs.clear_program_cache()
     with pytest.raises(programs.ProgramDataError):
         programs.load_program("Synthetic B.S.", "Fall 2026", directory=tmp_path)
+
+
+def overlay_program(value):
+    program = json.loads((FIXTURES / "synthetic--fall-2026.json").read_text(encoding="utf-8"))
+    program["groups"].append({"id": "udwi", "label": "Synthetic writing intensive", "category": "Major core",
+                              "sourceRef": "synthetic", "overlay": value,
+                              "rule": {"id": "udwi-review", "type": "review", "sourceRef": "synthetic", "message": "Synthetic"}})
+    return program
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_loader_accepts_a_boolean_overlay_flag_on_a_group(tmp_path, value):
+    from app.services import programs
+
+    write_program(tmp_path, overlay_program(value))
+    loaded = programs.load_program("Synthetic B.S.", "Fall 2026", directory=tmp_path)
+    assert loaded["groups"][-1]["overlay"] is value
+
+
+@pytest.mark.parametrize("value", ["true", 1, 0, None, [], {}])
+def test_loader_rejects_a_non_boolean_overlay_flag(tmp_path, value):
+    from app.services import programs
+
+    write_program(tmp_path, overlay_program(value))
+    with pytest.raises(programs.ProgramDataError):
+        programs.load_program("Synthetic B.S.", "Fall 2026", directory=tmp_path)
+
+
+def test_loader_rejects_overlay_flags_on_rules_rather_than_groups(tmp_path):
+    from app.services import programs
+
+    program = overlay_program(True)
+    program["groups"][-1]["rule"]["overlay"] = True
+    write_program(tmp_path, program)
+    with pytest.raises(programs.ProgramDataError):
+        programs.load_program("Synthetic B.S.", "Fall 2026", directory=tmp_path)
+
+
+def test_loader_rejects_sharing_declarations_that_name_an_overlay_group(tmp_path):
+    """An overlay group never consumes evidence, so declaring it shared would be a silent no-op."""
+    from app.services import programs
+
+    program = overlay_program(True)
+    program["sharing"] = [{"groups": ["core", "udwi"], "sourceRef": "synthetic"}]
+    write_program(tmp_path, program)
+    with pytest.raises(programs.ProgramDataError, match="[Oo]verlay"):
+        programs.load_program("Synthetic B.S.", "Fall 2026", directory=tmp_path)
+    program = overlay_program(False)
+    program["sharing"] = [{"groups": ["core", "udwi"], "sourceRef": "synthetic"}]
+    write_program(tmp_path, program)
+    assert programs.load_program("Synthetic B.S.", "Fall 2026", directory=tmp_path)["sharing"]

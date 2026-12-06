@@ -24,7 +24,7 @@ Reject unsupported schema versions and unknown fields. Optional top-level fields
 
 ## Requirement expressions
 
-Each group has a globally unique `id`, a human-readable `label`, one existing category (`Major core`, `Math and stats`, `Elective`, `Liberal ed`), a `sourceRef`, and a `rule`. Every rule also has a globally unique `id`, `type`, and `sourceRef`.
+Each group has a globally unique `id`, a human-readable `label`, one existing category (`Major core`, `Math and stats`, `Elective`, `Liberal ed`), a `sourceRef`, and a `rule`. A group may also carry `gradePolicy` and `overlay` (boolean, default `false`; see below). Every rule also has a globally unique `id`, `type`, and `sourceRef`.
 
 | Type | Fields | Meaning |
 | --- | --- | --- |
@@ -40,6 +40,8 @@ Each group has a globally unique `id`, a human-readable `label`, one existing ca
 Every top-level group has one shared allocation pool of unique course evidence. Every course contributing to any credit total or minimum inside that group belongs to this pool. A `count.maxCourses` cap checks the entire pool filtered by its `courseSet`, not a separately chosen subset for that count node. An evaluator cannot allocate zero courses to the cap node while counting capped-set courses toward a sibling credit total. Only rules in the chosen alternative branch impose constraints; unused alternatives do not add caps. An extra course can remain outside the group as a free elective, but then contributes no credit to that group's totals.
 
 `allowReuse` controls evidence allocation, not arithmetic. For example, a sourced combined elective group can allow one course to count toward its math subrequirement, CSCI subminimum, and overall elective total. The overall total is computed from unique evidence, not the sum of child subtotals. Maximum-count checks constrain the pool without consuming evidence themselves. Reuse between top-level groups requires `sharing`, an array of exactly `{groups: string[], sourceRef: string}` declarations, each with at least two distinct valid group IDs. Default: `[]`. Sharing is not transitive: one declaration must cover all groups that jointly use the same course. The loader rejects unknown/duplicate references.
+
+An overlay group (`"overlay": true`) checks a property of courses that also count elsewhere instead of claiming courses of its own. It reads all evidence, including courses earlier groups already used, and consumes none, so later groups still see every course and its result does not depend on its position in the file. It never makes a course shareable between two ordinary groups, and it still applies its own grade policy, bounds and review rules. The mapper sets it only on upper division writing intensive sections whose official text says the courses "may also fulfill other major requirements" (or that the requirement may be "satisfied within the core major requirements"). Overlay groups cannot appear in `sharing`, where they would be a silent no-op.
 
 An excerpt illustrating structure only, using synthetic courses rather than UMN requirements:
 
