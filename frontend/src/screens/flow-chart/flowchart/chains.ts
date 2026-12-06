@@ -70,3 +70,29 @@ export function relatedItems(id: string, edges: FlowEdge[]) {
   walk(id, (e) => [e.source, e.target]);
   return out;
 }
+
+/** Every item that needs `id` first, directly or through other courses: what it unlocks. */
+export function downstreamItems(id: string, edges: FlowEdge[]) {
+  return reach(id, edges, (e) => [e.source, e.target]);
+}
+
+/** Every item `id` needs first, directly or through other courses. */
+export function upstreamItems(id: string, edges: FlowEdge[]) {
+  return reach(id, edges, (e) => [e.target, e.source]);
+}
+
+function reach(id: string, edges: FlowEdge[], step: (e: FlowEdge) => [string, string]) {
+  const out = new Set<string>();
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    for (const e of edges) {
+      const [a, b] = step(e);
+      if (a === cur && b !== id && !out.has(b)) {
+        out.add(b);
+        stack.push(b);
+      }
+    }
+  }
+  return out;
+}

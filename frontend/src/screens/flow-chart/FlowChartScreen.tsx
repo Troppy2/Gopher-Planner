@@ -223,7 +223,7 @@ export default function FlowChartScreen() {
             )}
             <FlowLegend />
             <FlowchartView ref={graph} model={flow.model} selected={course.code} onOpen={course.open} />
-            <p className="hint graph-hint">Courses with no prerequisites are on the left. Select a course for details, or a requirement card to see its options.</p>
+            <p className="hint graph-hint">Hover a course to see what it unlocks. Select a course for details, or a requirement card to see its options.</p>
           </> : <FlowStateMessage state={flow} hasTerms={plan.availableCatalogTerms.length > 0} />}
         </>
       )}
@@ -277,7 +277,7 @@ function FlowLegend() {
   );
   const line = (stroke: string, width: number, dash?: string) => (
     <svg className="wide" viewBox="0 0 28 16" aria-hidden>
-      <path d="M2 8H26" stroke={stroke} strokeWidth={width} strokeDasharray={dash} strokeLinecap={dash === "1.5 3.5" ? "round" : undefined} />
+      <path d="M2 8H26" stroke={stroke} strokeWidth={width} strokeDasharray={dash} />
     </svg>
   );
   return (
@@ -288,9 +288,8 @@ function FlowLegend() {
       <li>{box({ strokeDasharray: "3 2" })}Not planned</li>
       <li className="lg-sep" aria-hidden />
       <li>{line(CHAIN_COLORS[0], 2.25)}Main prerequisite line</li>
-      <li>{line("var(--border-strong)", 1.5)}Prerequisite</li>
+      <li>{line("var(--border-strong)", 1.5)}Required prerequisite</li>
       <li>{line("var(--border-strong)", 1.5, "6 4")}One of several options</li>
-      <li>{line("var(--border-strong)", 1.5, "1.5 3.5")}Can take in the same term</li>
     </ul>
   );
 }

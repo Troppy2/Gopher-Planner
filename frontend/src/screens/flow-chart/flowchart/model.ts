@@ -1,4 +1,4 @@
-import type { Course, ProgramGraph, RequirementConstraint, RequirementSlot, TermId } from "@/api/types";
+import type { Course, PrerequisiteExpression, ProgramGraph, RequirementConstraint, RequirementSlot, TermId } from "@/api/types";
 
 /** Where the student stands on one course. "none" means not taken and not in the plan. */
 export type FlowStatus = "done" | "prog" | "plan" | "none";
@@ -41,6 +41,8 @@ export interface FlowCardItem extends ItemBase {
   picked: OptionState[];
   /** The requirement is met by exactly one course from the list. */
   singlePick: boolean;
+  /** Catalog prerequisite text for picked options whose prerequisites cannot be drawn as arrows. */
+  notes: Record<string, string>;
 }
 
 export type FlowItem = FlowCourseItem | FlowCardItem;
@@ -52,6 +54,8 @@ export interface FlowEdge {
   alternative: boolean;
   /** May be taken in the same term, so the target need not sit further right. */
   concurrent: boolean;
+  /** Set when the target is a multi-course card: the picked option this prerequisite is for. */
+  targetOption?: string;
 }
 
 export interface FlowModel {
@@ -155,27 +159,143 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowMode
       options,
       picked,
       singlePick: single,
+      notes: {},
     });
     if (single) for (const code of slot.options) claim(code, slot.id);
   });
 
   const lookup = (code: string) => owner.get(code) ?? owner.get(baseCode(code));
+  const nodes = new Map(graph.nodes.map((n) => [n.code, n]));
+  const hasTrees = graph.nodes.some((n) => "prerequisites" in n);
   const edges = new Map<string, FlowEdge>();
-  for (const e of graph.edges) {
-    const source = lookup(e.source);
-    const target = lookup(e.target);
-    if (!source || !target || source === target) continue;
-    const key = `${source}->${target}`;
+  const put = (e: FlowEdge) => {
+    const key = `${e.source}->${e.target}#${e.targetOption ?? ""}`;
     const prev = edges.get(key);
-    const concurrent = !!e.concurrent;
-    // Required outright through any merged course is not optional, and must-come-first anywhere
-    // is not concurrent.
-    edges.set(key, {
-      source,
-      target,
-      alternative: prev ? prev.alternative && e.alternative : e.alternative,
-      concurrent: prev ? prev.concurrent && concurrent : concurrent,
-    });
+    // Required through any path is not optional; must-come-first anywhere is not concurrent.
+    edges.set(key, prev ? { ...e, alternative: prev.alternative && e.alternative, concurrent: prev.concurrent && e.concurrent } : e);
+  };
+
+  if (!hasTrees) {
+    // Older API without trees: fall back to the flat edge list.
+    for (const e of graph.edges) {
+      const source = lookup(e.source);
+      const target = lookup(e.target);
+      if (source && target && source !== target) put({ source, target, alternative: e.alternative, concurrent: !!e.concurrent });
+    }
+    return { items, edges: [...edges.values()] };
+  }
+
+  const linksOf = (code: string) => {
+    const tree = nodes.get(code)?.prerequisites ?? nodes.get(baseCode(code))?.prerequisites ?? null;
+    return tree ? itemLinks(tree, lookup) ?? [] : [];
+  };
+  const multiCards: FlowCardItem[] = [];
+  for (const item of items) {
+    if (item.kind === "course") {
+      for (const l of linksOf(item.code)) if (l.item !== item.id) put({ source: l.item, target: item.id, alternative: l.alternative, concurrent: l.concurrent });
+    } else if (item.singlePick) {
+      // A choice still open: a prerequisite is required only if every option requires it.
+      const perOption = item.options.map((o) => new Map(linksOf(o.code).map((l) => [l.item, l])));
+      const sources = new Set(perOption.flatMap((m) => [...m.keys()]));
+      for (const source of sources) {
+        if (source === item.id) continue;
+        const all = perOption.map((m) => m.get(source));
+        put({
+          source,
+          target: item.id,
+          alternative: !all.every((l) => l && !l.alternative),
+          concurrent: all.every((l) => !l || l.concurrent),
+        });
+      }
+    } else {
+      multiCards.push(item);
+    }
+  }
+
+  // Picked electives: arrows from their prerequisites to the option's row. A prerequisite
+  // already upstream of another one for the same option is left out, so long arrows do not
+  // repeat what the chain already shows. Text-only prerequisites become a note on the row.
+  const upstream = ancestors([...edges.values()]);
+  const drawn = new Set(items.flatMap((i) => (i.kind === "course" ? [baseCode(i.code)] : [])));
+  for (const card of multiCards) {
+    for (const o of card.picked) {
+      // Already a box of its own (CSCI 3081W also counts as writing intensive): its arrows are there.
+      if (drawn.has(baseCode(o.code))) continue;
+      const links = linksOf(o.code).filter((l) => l.item !== card.id);
+      const kept = links.filter((l) => !links.some((m) => m.item !== l.item && upstream(m.item).has(l.item)));
+      for (const l of kept) put({ source: l.item, target: card.id, alternative: l.alternative, concurrent: l.concurrent, targetOption: o.code });
+      if (!links.length) {
+        const text = conditionText(nodes.get(o.code)?.prerequisites ?? null);
+        if (text) card.notes[o.code] = text;
+      }
+    }
   }
   return { items, edges: [...edges.values()] };
+}
+
+interface Link {
+  item: string;
+  alternative: boolean;
+  concurrent: boolean;
+}
+
+/**
+ * Prerequisite links from a course's tree, at the level of chart items. `null` means the part
+ * cannot be drawn (a course not on this chart, or free text). A "one of" group whose options
+ * all land on the same item (MATH 1271 or MATH 1371 under Calculus I) is a required link to
+ * that item; otherwise each of its links is marked as one of several options.
+ */
+export function itemLinks(expr: PrerequisiteExpression, lookup: (code: string) => string | undefined): Link[] | null {
+  if (expr.type === "course") {
+    const code = (expr as { course_code?: string }).course_code;
+    const item = code ? lookup(code) : undefined;
+    return item ? [{ item, alternative: false, concurrent: !!(expr as { concurrent?: boolean }).concurrent }] : null;
+  }
+  const children = ((expr as { requirements?: PrerequisiteExpression[] }).requirements ?? []).map((c) => itemLinks(c, lookup));
+  if (expr.type === "all_of") {
+    const known = children.filter((c): c is Link[] => c !== null);
+    return known.length ? known.flat() : null;
+  }
+  if (expr.type === "any_of") {
+    const known = children.filter((c): c is Link[] => c !== null);
+    if (!known.length) return null;
+    const flat = known.flat();
+    const one = new Set(flat.map((l) => l.item));
+    const merged = children.every((c) => c !== null && c.length > 0) && one.size === 1;
+    if (merged) return [{ item: flat[0].item, alternative: flat.some((l) => l.alternative), concurrent: flat.every((l) => l.concurrent) }];
+    return flat.map((l) => ({ ...l, alternative: true }));
+  }
+  return null;
+}
+
+/** Every item upstream of a given one, through the edges so far. */
+function ancestors(edges: FlowEdge[]) {
+  const preds = new Map<string, string[]>();
+  for (const e of edges) preds.set(e.target, [...(preds.get(e.target) ?? []), e.source]);
+  const memo = new Map<string, Set<string>>();
+  const up = (id: string): Set<string> => {
+    const known = memo.get(id);
+    if (known) return known;
+    const out = new Set<string>();
+    memo.set(id, out);
+    for (const p of preds.get(id) ?? []) {
+      out.add(p);
+      for (const q of up(p)) out.add(q);
+    }
+    return out;
+  };
+  return up;
+}
+
+/** Free-text conditions in a tree, without the catalog's "Registration requires:" prefix. */
+export function conditionText(expr: PrerequisiteExpression | null): string | null {
+  if (!expr) return null;
+  const out: string[] = [];
+  const walk = (e: PrerequisiteExpression) => {
+    if (e.type === "condition" && typeof (e as { text?: unknown }).text === "string") out.push((e as { text: string }).text);
+    for (const c of (e as { requirements?: PrerequisiteExpression[] }).requirements ?? []) walk(c);
+  };
+  walk(expr);
+  const text = out.join("; ").replace(/^Registration requires:\s*/i, "").trim();
+  return text || null;
 }

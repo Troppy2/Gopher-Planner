@@ -329,19 +329,25 @@
 .fc-edge.alternative {
   stroke-dasharray: 6 4;
 }
-.fc-edge.concurrent {
-  stroke-dasharray: 1.5 3.5;
-  stroke-linecap: round;
-}
 .fc-item,
 .fc-edge {
   transition: opacity var(--fast) var(--ease);
 }
+/* Hover shows the future first: what a course unlocks is full strength, what it needs is faint. */
+.fc-item.before {
+  opacity: 0.55;
+}
 .fc-item.dim {
-  opacity: 0.28;
+  opacity: 0.22;
+}
+.fc-edge.before {
+  opacity: 0.4;
 }
 .fc-edge.dim {
-  opacity: 0.12;
+  opacity: 0.08;
+}
+.fc-row.unlocked .fc-hit {
+  fill: color-mix(in srgb, var(--gold) 35%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   .fc-item,

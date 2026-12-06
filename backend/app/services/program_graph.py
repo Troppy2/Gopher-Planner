@@ -75,13 +75,16 @@ def build_graph(program):
         if record is None:
             nodes.append({"code": code, "title": None, "minimumCredits": None, "maximumCredits": None,
                           "offered": None, "groups": memberships.get(code, []), "metadataSource": None,
-                          "prerequisiteState": "unknown", "metadataWarnings": ["course_metadata_unavailable"]})
+                          "prerequisiteState": "unknown", "prerequisites": None,
+                          "metadataWarnings": ["course_metadata_unavailable"]})
             continue
         prerequisites = record["prerequisites"]
         nodes.append({"code": code, "title": record["title"], "minimumCredits": record["minimumCredits"],
                       "maximumCredits": record["maximumCredits"], "offered": record["offered"],
                       "groups": memberships.get(code, []), "metadataSource": record["metadataSource"],
-                      "prerequisiteState": prerequisites["state"], "metadataWarnings": record["metadataWarnings"]})
+                      "prerequisiteState": prerequisites["state"],
+                      # The full tree, so the chart can tell which "one of" choices it merged into one box.
+                      "prerequisites": prerequisites["expression"], "metadataWarnings": record["metadataWarnings"]})
         for source, alternative, concurrent in prerequisite_links(prerequisites["expression"]):
             if source == code:
                 continue

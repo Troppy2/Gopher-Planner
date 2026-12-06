@@ -272,6 +272,8 @@ export interface ProgramGraphNode {
   maximumCredits: number | null;
   groups: { id: string; label: string; category: string }[];
   prerequisiteState: string;
+  /** Full prerequisite tree; null when there are none or the catalog has no data. */
+  prerequisites?: PrerequisiteExpression | null;
   outsidePrerequisites: string[];
 }
 

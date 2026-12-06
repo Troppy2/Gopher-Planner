@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { baseCode, buildFlowModel, isSinglePick, ruleLines } from "./model";
+import { baseCode, buildFlowModel, conditionText, isSinglePick, ruleLines } from "./model";
 import type { FlowCardItem, FlowCourseItem } from "./model";
-import { course, graph } from "./fixtures";
+import { course, graph, treeGraph } from "./fixtures";
 
 const byId = (items: ReturnType<typeof buildFlowModel>["items"]) => new Map(items.map((i) => [i.id, i]));
 
@@ -90,5 +90,57 @@ describe("rules", () => {
     expect(baseCode("CSCI 1133H")).toBe("CSCI 1133");
     expect(baseCode("CSCI 3081W")).toBe("CSCI 3081W");
     expect(baseCode("MATH 1571H")).toBe("MATH 1571");
+  });
+});
+
+describe("buildFlowModel with prerequisite trees", () => {
+  const find = (m: ReturnType<typeof buildFlowModel>, source: string, target: string) =>
+    m.edges.filter((e) => e.source === source && e.target === target);
+
+  it("makes a one-of group required when all its options are the same box", () => {
+    const m = buildFlowModel(treeGraph, []);
+    expect(find(m, "intro", "data")).toEqual([{ source: "intro", target: "data", alternative: false, concurrent: false }]);
+    // MATH 1271 or 1371, both under the Calculus I card, taken the same term or before.
+    expect(find(m, "calc1", "data")).toEqual([{ source: "calc1", target: "data", alternative: false, concurrent: true }]);
+    expect(find(m, "calc1", "calc2")[0].alternative).toBe(false);
+  });
+
+  it("keeps a one-of link optional when another option is off the chart", () => {
+    const m = buildFlowModel(treeGraph, []);
+    expect(find(m, "arch", "os")[0].alternative).toBe(true);
+  });
+
+  it("uses the chosen course's own prerequisites", () => {
+    const m = buildFlowModel(treeGraph, [course("MATH 1371", "done", "Fall 2025")]);
+    expect(find(m, "calc1", "calc2")[0].alternative).toBe(false);
+  });
+
+  it("draws picked electives' prerequisites to their row and skips ones already upstream", () => {
+    const m = buildFlowModel(treeGraph, [course("CSCI 5521", "plan", "Fall 2027")]);
+    const toCard = m.edges.filter((e) => e.target === "electives");
+    // CSCI 1933 is upstream of CSCI 4041, so only 4041 gets an arrow.
+    expect(toCard).toEqual([{ source: "algo", target: "electives", alternative: false, concurrent: false, targetOption: "CSCI 5521" }]);
+  });
+
+  it("gives no card arrows for a picked option that already has its own box", () => {
+    const g = { ...treeGraph, requirements: treeGraph.requirements.map((r) => (r.id === "electives" ? { ...r, options: [...r.options, "CSCI 2021"] } : r)) };
+    const m = buildFlowModel(g, [course("CSCI 2021", "plan", "Spring 2027")]);
+    expect(m.edges.some((e) => e.target === "electives")).toBe(false);
+  });
+
+  it("gives no arrows for electives that are not picked", () => {
+    expect(buildFlowModel(treeGraph, []).edges.some((e) => e.target === "electives")).toBe(false);
+  });
+
+  it("notes catalog text when a picked elective's prerequisites cannot be drawn", () => {
+    const m = buildFlowModel(treeGraph, [course("CSCI 5801", "plan", "Spring 2028")]);
+    const card = m.items.find((i) => i.id === "electives") as FlowCardItem;
+    expect(card.notes).toEqual({ "CSCI 5801": "CSci 3081W or grad student" });
+    expect(m.edges.some((e) => e.target === "electives")).toBe(false);
+  });
+
+  it("reads condition text without the catalog prefix", () => {
+    expect(conditionText({ type: "condition", text: "Registration requires: X" })).toBe("X");
+    expect(conditionText(null)).toBeNull();
   });
 });

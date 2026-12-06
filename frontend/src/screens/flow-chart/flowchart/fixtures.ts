@@ -43,3 +43,22 @@ export const graph: ProgramGraph = {
 export const course = (code: string, status: Course["status"], term: string | null = null): Course => ({
   code, title: code, credits: 4, status, requirement: "Major core", offered: [], prereqs: [], concurrent: [], professors: [], term,
 });
+
+const c = (code: string, concurrent = false) => ({ type: "course", course_code: code, ...(concurrent ? { concurrent: true } : {}) });
+const any = (...requirements: object[]) => ({ type: "any_of", requirements });
+const all = (...requirements: object[]) => ({ type: "all_of", requirements });
+const trees: Record<string, object | null> = {
+  "CSCI 1933": all(any(c("CSCI 1133"), c("CSCI 1133H")), any(c("MATH 1271", true), c("MATH 1371", true))),
+  "CSCI 2021": c("CSCI 1933"),
+  "CSCI 4061": all(any(c("CSCI 2021"), c("EE 2361")), { type: "condition", text: "CS upper division" }),
+  "CSCI 4041": all(c("CSCI 2011"), c("CSCI 1933")),
+  "MATH 1272": any(c("MATH 1271"), c("MATH 1371")),
+  "CSCI 5521": all(c("CSCI 4041"), c("CSCI 1933")),
+  "CSCI 5801": { type: "condition", text: "Registration requires: CSci 3081W or grad student" },
+};
+
+/** The same program with full prerequisite trees, as the API sends them now. */
+export const treeGraph: ProgramGraph = {
+  ...graph,
+  nodes: graph.nodes.map((n) => ({ ...n, prerequisites: (trees[n.code] ?? null) as ProgramGraph["nodes"][number]["prerequisites"] })),
+};

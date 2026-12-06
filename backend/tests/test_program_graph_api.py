@@ -193,3 +193,10 @@ def test_concurrent_prerequisites_are_marked(client, make_user, login_as, custom
     assert edges[("TEST 1001", "TEST 1002")]["concurrent"] is True
     # Required first anywhere in the expression wins over a concurrent mention.
     assert edges[("MATH 1001", "TEST 1002")]["concurrent"] is False
+
+
+def test_nodes_carry_the_full_prerequisite_tree(client, make_user, login_as, program_files):
+    login_as(make_user())
+    nodes = {node["code"]: node for node in graph(client).json["nodes"]}
+    assert nodes["TEST 1002"]["prerequisites"]["type"] in ("course", "all_of", "any_of")
+    assert nodes["TEST 3003"]["prerequisites"] is None
