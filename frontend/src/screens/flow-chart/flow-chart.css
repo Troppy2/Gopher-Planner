@@ -219,3 +219,148 @@
     display: none;
   }
 }
+
+/* prerequisite flowchart */
+.fc-scroll {
+  position: relative;
+  /* As tall as the chart, up to most of the screen; taller charts scroll. */
+  max-height: clamp(420px, calc(100dvh - 260px), 820px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fc {
+  display: block;
+  font-family: var(--ui);
+}
+.fc-box {
+  fill: var(--surface-card);
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.fc-node.done .fc-box {
+  fill: var(--surface-pressed);
+  stroke: var(--border-strong);
+}
+.fc-node.prog .fc-box {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.fc-node.none .fc-box {
+  stroke-dasharray: 5 3;
+}
+.fc-card > .fc-box {
+  stroke: var(--border-strong);
+}
+.fc-node,
+.fc-card-head,
+.fc-row {
+  cursor: pointer;
+  outline: none;
+}
+.fc-hit {
+  fill: transparent;
+}
+.fc-row:hover .fc-hit,
+.fc-row:focus-visible .fc-hit,
+.fc-card-head:hover .fc-hit {
+  fill: var(--surface-hover);
+}
+.fc-row:focus-visible .fc-hit,
+.fc-card-head:focus-visible .fc-hit {
+  stroke: var(--maroon);
+  stroke-width: 2;
+}
+.fc-ring {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 4;
+}
+.fc-ring.selected {
+  stroke: var(--maroon);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.fc-code {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.fc-status,
+.fc-row-code,
+.fc-card-label {
+  font-size: 12px;
+  fill: var(--ink);
+}
+.fc-card-label {
+  font-weight: 700;
+}
+.fc-small {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.fc-small.strong {
+  font-weight: 600;
+}
+.fc-row.done .fc-row-code,
+.fc-row.prog .fc-row-code,
+.fc-row.plan .fc-row-code {
+  font-weight: 700;
+}
+.fc-row.selected .fc-row-code {
+  text-decoration: underline;
+}
+.fc-more {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--maroon);
+}
+.fc-chevron {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fc-divider {
+  stroke: var(--border);
+}
+.fc-edge {
+  fill: none;
+}
+.fc-edge.alternative {
+  stroke-dasharray: 6 4;
+}
+.fc-item,
+.fc-edge {
+  transition: opacity var(--fast) var(--ease);
+}
+/* Hover shows the future first: what a course unlocks is full strength, what it needs is faint. */
+.fc-item.before {
+  opacity: 0.55;
+}
+.fc-item.dim {
+  opacity: 0.22;
+}
+.fc-edge.before {
+  opacity: 0.4;
+}
+.fc-edge.dim {
+  opacity: 0.08;
+}
+.fc-row.unlocked .fc-hit {
+  fill: color-mix(in srgb, var(--gold) 35%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-item,
+  .fc-edge {
+    transition: none;
+  }
+}
+.legend svg.wide {
+  width: 28px;
+}
+@media (max-width: 767px) {
+  .fc-scroll {
+    max-height: 460px;
+  }
+}

@@ -31,11 +31,11 @@ def test_graph_edges_follow_prerequisites_and_mark_alternatives(client, make_use
     login_as(make_user())
     edges = graph(client).json["edges"]
     assert edges == [
-        {"source": "MATH 1001", "target": "MATH 3001", "alternative": False},
-        {"source": "TEST 1001", "target": "TEST 1002", "alternative": False},
-        {"source": "TEST 1002", "target": "TEST 3001", "alternative": False},
-        {"source": "TEST 1002", "target": "TEST 3002", "alternative": True},
-        {"source": "TEST 1003", "target": "TEST 3002", "alternative": True},
+        {"source": "MATH 1001", "target": "MATH 3001", "alternative": False, "concurrent": False},
+        {"source": "TEST 1001", "target": "TEST 1002", "alternative": False, "concurrent": False},
+        {"source": "TEST 1002", "target": "TEST 3001", "alternative": False, "concurrent": False},
+        {"source": "TEST 1002", "target": "TEST 3002", "alternative": True, "concurrent": False},
+        {"source": "TEST 1003", "target": "TEST 3002", "alternative": True, "concurrent": False},
     ]
 
 
@@ -117,3 +117,106 @@ def test_program_listing_includes_the_graph_id(client, make_user, login_as, prog
     login_as(make_user())
     listed = {item["name"]: item["id"] for item in client.get("/api/v1/programs").json["programs"]}
     assert listed["Rich Synthetic B.S."] == "rich-synthetic"
+
+
+def test_graph_lists_requirements_as_courses_and_choices(client, make_user, login_as, program_files):
+    login_as(make_user())
+    slots = graph(client).json["requirements"]
+    assert [(slot["groupId"], slot["kind"], slot["options"]) for slot in slots] == [
+        ("core", "course", ["TEST 1001"]),
+        ("core", "course", ["TEST 1002"]),
+        ("math", "course", ["MATH 1001"]),
+        ("electives", "choice", ["TEST 3001", "TEST 3002", "TEST 3003", "MATH 3001", "TEST 3900", "TEST 3901"]),
+    ]
+    electives = slots[-1]
+    assert electives["label"] == "Synthetic electives"
+    assert [{k: v for k, v in c.items() if k not in ("summary", "cap")} for c in electives["constraints"]] == [
+        {"type": "credits", "courseSet": "electives", "minCredits": 9},
+        {"type": "credits", "courseSet": "test-upper", "minCredits": 6},
+        {"type": "count", "courseSet": "math-electives", "minCourses": 1},
+        {"type": "count", "courseSet": "capped", "maxCourses": 1},
+    ]
+    assert [(c["summary"], c["cap"]) for c in electives["constraints"][1:]] == [
+        ("6 credits from a list of 5 courses", False),
+        ("1 course from MATH 3001", False),
+        ("At most 1 course from TEST 3900, TEST 3901", True),
+    ]
+    # Review notes are not requirements a student schedules.
+    assert all(slot["groupId"] != "libed" for slot in slots)
+
+
+def test_alternative_routes_show_the_first_and_name_the_rest(client, make_user, login_as, program_files):
+    login_as(make_user())
+    first = graph(client).json["requirements"][0]
+    assert first["alternatives"] == {"requirement": "Synthetic core", "shown": "Sequence A",
+                                     "others": ["Substitution route"]}
+    assert "TEST 1003" not in [code for slot in graph(client).json["requirements"] for code in slot["options"]]
+
+
+def test_a_preferred_route_is_shown_over_the_first(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["groups"][0]["rule"]["children"][1]["preferred"] = True
+    write(base)
+    login_as(make_user())
+    first = graph(client).json["requirements"][0]
+    assert first["options"] == ["TEST 1003"]
+    assert first["alternatives"]["others"] == ["Sequence A"]
+
+
+def test_any_of_single_courses_is_one_choice(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["groups"][1]["rule"] = {"id": "calc-any", "type": "any", "label": "Calculus", "sourceRef": "synthetic",
+                                 "children": [{"id": "c1", "type": "course", "code": "MATH 1001", "sourceRef": "synthetic"},
+                                              {"id": "c2", "type": "course", "code": "MATH 3001", "sourceRef": "synthetic"}]}
+    write(base)
+    login_as(make_user())
+    slot = next(slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math")
+    assert (slot["label"], slot["kind"], slot["options"]) == ("Calculus", "choice", ["MATH 1001", "MATH 3001"])
+    assert slot["constraints"] == [{"type": "count", "minCourses": 1, "maxCourses": 1}]
+
+
+def test_totals_beside_structural_rules_are_not_extra_slots(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["groups"][1]["rule"]["children"].append(
+        {"id": "math-total", "type": "credits", "courseSet": "math-electives", "minCredits": 4, "sourceRef": "synthetic"})
+    write(base)
+    login_as(make_user())
+    math = [slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math"]
+    assert [slot["options"] for slot in math] == [["MATH 1001"]]
+
+
+def test_concurrent_prerequisites_are_marked(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["courseMetadata"]["TEST 1002"]["prerequisites"] = {"sourceRef": "synthetic", "expression": {
+        "type": "all_of", "requirements": [
+            {"type": "course", "course_code": "TEST 1001", "concurrent": True},
+            {"type": "course", "course_code": "MATH 1001", "concurrent": True},
+            {"type": "course", "course_code": "MATH 1001"}]}}
+    write(base)
+    login_as(make_user())
+    edges = {(e["source"], e["target"]): e for e in graph(client).json["edges"]}
+    assert edges[("TEST 1001", "TEST 1002")]["concurrent"] is True
+    # Required first anywhere in the expression wins over a concurrent mention.
+    assert edges[("MATH 1001", "TEST 1002")]["concurrent"] is False
+
+
+def test_nodes_carry_the_full_prerequisite_tree(client, make_user, login_as, program_files):
+    login_as(make_user())
+    nodes = {node["code"]: node for node in graph(client).json["nodes"]}
+    assert nodes["TEST 1002"]["prerequisites"]["type"] in ("course", "all_of", "any_of")
+    assert nodes["TEST 3003"]["prerequisites"] is None
+
+
+@pytest.mark.parametrize("rule, codes, expected", [
+    ({"type": "credits", "minCredits": 11}, [f"CSCI {4000 + i}" for i in range(12)], ("11 credits must be CSCI", False)),
+    ({"type": "count", "minCourses": 1, "label": "Upper Division Math-Oriented Requirement"},
+     ["CSCI 4011", "MATH 4242", "STAT 5101", "MATH 5651"], ("1 course from Upper Division Math-Oriented", False)),
+    ({"type": "credits", "minCredits": 2, "maxCredits": 4, "label": "Thesis Courses"}, ["ANSC 4999"], ("2 to 4 credits from ANSC 4999", False)),
+    ({"type": "count", "maxCourses": 2, "label": "At most 2 GDES and PDES courses"}, ["GDES 1111", "PDES 2222"],
+     ("At most 2 GDES and PDES courses", True)),
+    ({"type": "credits", "minCredits": 1}, [f"X {i}" for i in range(5)], ("1 credit from a list of 5 courses", False)),
+])
+def test_constraint_summaries_are_generated_the_same_way_for_every_program(rule, codes, expected):
+    from app.services.program_graph import constraint_summary
+    summary = constraint_summary(rule, codes)
+    assert (summary["summary"], summary["cap"]) == expected

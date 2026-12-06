@@ -14,6 +14,7 @@ import type {
   Plan,
   PlanChange,
   Profile,
+  ProgramGraph,
   ProgramSummary,
   Summary,
   TermId,
@@ -86,6 +87,12 @@ export const deleteAccount = () =>
 
 /** GET /api/v1/programs: every supported program version, without requirement details. */
 export const getPrograms = () => apiRequest<{ programs: ProgramSummary[] }>("/programs");
+
+/** GET /api/v1/programs/:id/graph: a program's courses, prerequisite edges and requirement slots. */
+export const getProgramGraph = (programId: string, catalogTerm?: string | null) =>
+  apiRequest<ProgramGraph>(
+    `/programs/${encodeURIComponent(programId)}/graph${catalogTerm ? `?catalogTerm=${encodeURIComponent(catalogTerm)}` : ""}`,
+  );
 
 /**
  * GET /api/v1/options: majors from the supported program files, plus standings,

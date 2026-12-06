@@ -3,6 +3,8 @@
 Nodes are every course the program references. Edges come from the same resolved
 prerequisite metadata the planner uses, so the graph and plan validation agree.
 """
+import re
+
 from app.repositories.catalog import find_courses
 from app.services.metadata import referenced_codes, resolve_course
 from app.services.programs import REVIEWED_PROGRAM_IDS, _index
@@ -52,13 +54,14 @@ def group_memberships(program):
 
 
 def prerequisite_links(expression, *, alternative=False):
-    """Yield (code, alternative) for every course in an expression. ``alternative`` marks
-    courses that sit under an any_of, so one of several choices is enough."""
+    """Yield (code, alternative, concurrent) for every course in an expression. ``alternative``
+    marks courses that sit under an any_of, so one of several choices is enough; ``concurrent``
+    marks courses that may be taken in the same term."""
     if not isinstance(expression, dict):
         return
     kind = expression.get("type")
     if kind == "course" and expression.get("course_code"):
-        yield expression["course_code"], alternative
+        yield expression["course_code"], alternative, bool(expression.get("concurrent"))
     for child in expression.get("requirements") or []:
         yield from prerequisite_links(child, alternative=alternative or kind == "any_of")
 
@@ -74,20 +77,25 @@ def build_graph(program):
         if record is None:
             nodes.append({"code": code, "title": None, "minimumCredits": None, "maximumCredits": None,
                           "offered": None, "groups": memberships.get(code, []), "metadataSource": None,
-                          "prerequisiteState": "unknown", "metadataWarnings": ["course_metadata_unavailable"]})
+                          "prerequisiteState": "unknown", "prerequisites": None,
+                          "metadataWarnings": ["course_metadata_unavailable"]})
             continue
         prerequisites = record["prerequisites"]
         nodes.append({"code": code, "title": record["title"], "minimumCredits": record["minimumCredits"],
                       "maximumCredits": record["maximumCredits"], "offered": record["offered"],
                       "groups": memberships.get(code, []), "metadataSource": record["metadataSource"],
-                      "prerequisiteState": prerequisites["state"], "metadataWarnings": record["metadataWarnings"]})
-        for source, alternative in prerequisite_links(prerequisites["expression"]):
+                      "prerequisiteState": prerequisites["state"],
+                      # The full tree, so the chart can tell which "one of" choices it merged into one box.
+                      "prerequisites": prerequisites["expression"], "metadataWarnings": record["metadataWarnings"]})
+        for source, alternative, concurrent in prerequisite_links(prerequisites["expression"]):
             if source == code:
                 continue
             if source in known:
                 key = (source, code)
-                # A course required outright anywhere in the expression is not optional.
-                edges[key] = edges.get(key, True) and alternative
+                # A course required outright anywhere in the expression is not optional, and one
+                # that must come first anywhere cannot share the term.
+                was_alternative, was_concurrent = edges.get(key, (True, True))
+                edges[key] = (was_alternative and alternative, was_concurrent and concurrent)
             else:
                 outside.setdefault(code, set()).add(source)
     for node in nodes:
@@ -96,9 +104,147 @@ def build_graph(program):
         "program": {"id": program["id"], "name": program["name"], "catalogTerm": program["catalogTerm"],
                     "reviewed": program.get("officialProgramId") in REVIEWED_PROGRAM_IDS},
         "nodes": nodes,
-        "edges": [{"source": source, "target": target, "alternative": alternative}
-                  for (source, target), alternative in sorted(edges.items())],
+        "edges": [{"source": source, "target": target, "alternative": alternative, "concurrent": concurrent}
+                  for (source, target), (alternative, concurrent) in sorted(edges.items())],
+        "requirements": requirement_slots(program),
     }
+
+
+SET_RULES = {"count", "credits"}
+CONSTRAINT_KEYS = ("minCourses", "maxCourses", "minCredits", "maxCredits")
+
+
+def _is_set_rule(rule):
+    return rule["type"] in SET_RULES and bool(rule.get("courseSet"))
+
+
+def _constraint(rule):
+    out = {"type": rule["type"], "courseSet": rule["courseSet"]}
+    out.update({key: rule[key] for key in CONSTRAINT_KEYS if key in rule})
+    if rule.get("label"):
+        out["label"] = rule["label"]
+    return out
+
+
+LARGE_SET = 10  # a list this long reads better as "must be CSCI" than as a list or a name
+SHORT_LIST = 3  # a list this short is named course by course
+NAME_SUFFIX = re.compile(r"\s+(requirements?|courses?)$", re.IGNORECASE)
+
+
+def _amount(rule):
+    """'11 credits', '1 course', '2 to 4 credits' or 'At most 2 courses' from a count or credit rule."""
+    unit = "credit" if rule["type"] == "credits" else "course"
+    low = rule.get("minCredits" if unit == "credit" else "minCourses")
+    high = rule.get("maxCredits" if unit == "credit" else "maxCourses")
+    plural = lambda n: f"{n} {unit}{'' if n == 1 else 's'}"
+    if low is not None and high is not None:
+        return plural(low) if low == high else f"{low} to {plural(high)}"
+    if low is not None:
+        return plural(low)
+    return f"At most {plural(high)}"
+
+
+def constraint_summary(rule, codes):
+    """A short, generated line for a count or credit rule, so every program reads the same way.
+
+    A long list from one subject becomes "11 credits must be CSCI"; a short list names its
+    courses; anything else uses the rule's own label without trailing "Requirement" or
+    "Courses". Caps ("at most") are marked so the chart can keep them out of the card header.
+    """
+    amount = _amount(rule)
+    subjects = {code.split()[0] for code in codes}
+    is_cap = rule.get("minCourses") is None and rule.get("minCredits") is None
+    if is_cap and rule.get("label"):
+        # Cap labels already say "At most ...".
+        return {"summary": rule["label"].strip(), "cap": True}
+    if len(codes) >= LARGE_SET and len(subjects) == 1:
+        text = f"{amount} must be {subjects.pop()}"
+    elif codes and len(codes) <= SHORT_LIST:
+        text = f"{amount} from {', '.join(codes)}"
+    elif rule.get("label"):
+        text = f"{amount} from {NAME_SUFFIX.sub('', rule['label'].strip())}"
+    else:
+        text = f"{amount} from a list of {len(codes)} courses"
+    return {"summary": text, "cap": is_cap}
+
+
+def _preferred(children):
+    for child in children:
+        if child.get("preferred") or "preferred" in (child.get("label") or "").lower():
+            return child
+    return children[0]
+
+
+def _route_name(rule):
+    return rule.get("label") or rule.get("code") or "Another route"
+
+
+def requirement_slots(program):
+    """Flatten each group's rule tree into the requirements a student fills one at a time.
+
+    A slot is either one required course (``kind: "course"``) or a choice from a list of
+    courses with its count and credit constraints (``kind: "choice"``). Where a rule offers
+    whole alternative routes (an ``any`` over sequences), the preferred route is shown and
+    the others are named in ``alternatives``, so the chart never guesses which route a
+    student took. Totals placed beside structural rules in an ``all`` summarize their
+    siblings and are not repeated as slots. Review notes are not slots.
+    """
+    sets = program["courseSets"]
+    slots = []
+
+    def set_codes(rules):
+        codes = []
+        for rule in rules:
+            for code in sets.get(rule["courseSet"], {}).get("codes", []):
+                if code not in codes:
+                    codes.append(code)
+        return codes
+
+    def described(rule):
+        return {**_constraint(rule), **constraint_summary(rule, set_codes([rule]))}
+
+    def add(rule, group, label, kind, options, constraints, alternatives):
+        slot = {"id": rule["id"], "groupId": group["id"], "groupLabel": group["label"],
+                "category": group.get("category"), "label": label, "kind": kind,
+                "options": options, "constraints": constraints}
+        if alternatives:
+            slot["alternatives"] = alternatives
+        slots.append(slot)
+
+    def walk(rule, group, label, alternatives, own_label=True):
+        children = [child for child in rule.get("children", []) if child["type"] != "review"]
+        set_like = rule["type"] == "course" or _is_set_rule(rule) or (
+            rule["type"] in ("all", "any") and children
+            and (all(_is_set_rule(child) for child in children)
+                 or (rule["type"] == "any" and all(child["type"] == "course" for child in children))))
+        if own_label or set_like:
+            label = rule.get("label") or label
+        if rule["type"] == "course":
+            add(rule, group, rule.get("label"), "course", [rule["code"]], [], alternatives)
+        elif _is_set_rule(rule):
+            add(rule, group, label, "choice", set_codes([rule]), [described(rule)], alternatives)
+        elif not set_like and rule["type"] == "any" and len(children) > 1:
+            chosen = _preferred(children)
+            others = [_route_name(child) for child in children if child is not chosen]
+            walk(chosen, group, label, {"requirement": label, "shown": _route_name(chosen), "others": others},
+                 own_label=False)
+        elif set_like and all(_is_set_rule(child) for child in children):
+            add(rule, group, label, "choice", set_codes(children), [described(child) for child in children],
+                alternatives)
+        elif set_like and len(children) == 1:
+            add(children[0], group, label, "course", [children[0]["code"]], [], alternatives)
+        elif set_like:
+            codes = [child["code"] for child in children]
+            add(rule, group, label, "choice", codes, [{"type": "count", "minCourses": 1, "maxCourses": 1}],
+                alternatives)
+        else:
+            structural = [child for child in children if not _is_set_rule(child)]
+            for child in structural or children:
+                walk(child, group, label, alternatives)
+
+    for group in program["groups"]:
+        walk(group["rule"], group, group["label"], None)
+    return slots
 
 
 def program_graph(program_id, catalog_term=None):

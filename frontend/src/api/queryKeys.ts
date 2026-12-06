@@ -8,6 +8,7 @@ export const queryKeys = {
   plan: ["plan"] as const,
   coursework: ["coursework"] as const,
   programs: ["programs"] as const,
+  programGraph: (id: string, catalogTerm: string | null) => ["programGraph", id, catalogTerm] as const,
   courses: (f: CourseFilters) => ["courses", f] as const,
   course: (code: string) => ["course", code] as const,
   transcript: (id: string) => ["transcript", id] as const,

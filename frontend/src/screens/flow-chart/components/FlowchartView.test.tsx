@@ -1,0 +1,192 @@
+import { createRef } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { buildFlowModel } from "../flowchart/model";
+import { course, graph, treeGraph } from "../flowchart/fixtures";
+import { CHAIN_COLORS, FlowchartView, type FlowchartControls } from "./FlowchartView";
+
+const model = buildFlowModel(graph, [
+  course("CSCI 1133", "done", "Fall 2025"),
+  course("MATH 1271", "done", "Fall 2025"),
+  course("CSCI 1933", "prog", "Fall 2026"),
+  course("CSCI 2021", "plan", "Spring 2027"),
+  course("CSCI 5521", "plan", "Fall 2027"),
+]);
+
+const setup = (selected: string | null = null) => {
+  const onOpen = vi.fn();
+  const ref = createRef<FlowchartControls>();
+  const view = render(<FlowchartView ref={ref} model={model} selected={selected} onOpen={onOpen} />);
+  return { onOpen, ref, ...view };
+};
+
+describe("FlowchartView", () => {
+  it("labels each course with its code and status", () => {
+    setup();
+    expect(screen.getByRole("button", { name: /^CSCI 1133, .*✓ Completed/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^CSCI 1933, .*In progress/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^CSCI 2021, .*Spring 2027/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^CSCI 4061, .*Not planned/ })).toBeInTheDocument();
+  });
+
+  it("notes other options for a choice the student already made", () => {
+    setup();
+    expect(screen.getByRole("button", { name: /^MATH 1271, .*or 1 other/ })).toBeInTheDocument();
+  });
+
+  it("puts prerequisites left of the courses that need them", () => {
+    const { container } = setup();
+    const x = (id: string) => Number(container.querySelector(`[data-item="${id}"]`)!.getAttribute("transform")!.match(/translate\(([\d.]+)/)![1]);
+    expect(x("intro")).toBeLessThan(x("data"));
+    expect(x("data")).toBeLessThan(x("arch"));
+    expect(x("arch")).toBeLessThan(x("os"));
+  });
+
+  it("colors the longest prerequisite chain maroon and draws alternative edges dashed", () => {
+    const { container } = setup();
+    const chain0 = [...container.querySelectorAll('path[data-chain="0"]')];
+    expect(chain0.length).toBeGreaterThanOrEqual(2);
+    expect(chain0[0]).toHaveAttribute("stroke", CHAIN_COLORS[0]);
+    expect(container.querySelector('[data-edge="calc1->calc2"]')).toHaveClass("alternative");
+  });
+
+  it("opens the course drawer from a course, by click or keyboard", async () => {
+    const { onOpen } = setup();
+    await userEvent.click(screen.getByRole("button", { name: /^CSCI 2021,/ }));
+    expect(onOpen).toHaveBeenCalledWith("CSCI 2021");
+    screen.getByRole("button", { name: /^CSCI 4061,/ }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onOpen).toHaveBeenLastCalledWith("CSCI 4061");
+  });
+
+  it("opens an elective card to list its options with the picked one first", async () => {
+    const { onOpen } = setup();
+    const card = screen.getByRole("button", { name: /^Technical electives, 23 credits/ });
+    expect(card).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: /^CSCI 5521, Fall 2027/ })).not.toBeInTheDocument();
+    await userEvent.click(card);
+    expect(card).toHaveAttribute("aria-expanded", "true");
+    const rows = screen.getAllByRole("button", { name: /^CSCI 5(521|801), / });
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["CSCI 5521, Fall 2027", "CSCI 5801, Not planned"]);
+    await userEvent.click(rows[1]);
+    expect(onOpen).toHaveBeenCalledWith("CSCI 5801");
+  });
+
+  it("caps an open card at eight rows with a +N more button", async () => {
+    const big = buildFlowModel({
+      ...graph,
+      requirements: [{ ...graph.requirements[8], options: Array.from({ length: 12 }, (_, i) => `CSCI 5${String(i).padStart(3, "0")}`) }],
+    }, []);
+    render(<FlowchartView model={big} selected={null} onOpen={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Technical electives/ }));
+    expect(screen.getAllByRole("button", { name: /^CSCI 5\d{3}, / })).toHaveLength(8);
+    await userEvent.click(screen.getByRole("button", { name: "+4 more" }));
+    expect(screen.getAllByRole("button", { name: /^CSCI 5\d{3}, / })).toHaveLength(12);
+    expect(screen.getByRole("button", { name: "Show fewer" })).toBeInTheDocument();
+  });
+
+  it("on hover, shows what a course unlocks strongly and what it needs faintly", () => {
+    const { container } = setup();
+    fireEvent.mouseEnter(screen.getByRole("button", { name: /^CSCI 2021,/ }));
+    const item = (id: string) => container.querySelector(`[data-item="${id}"]`)!;
+    expect(item("arch")).toHaveClass("active");
+    expect(item("os")).toHaveClass("next");
+    expect(item("data")).toHaveClass("before");
+    expect(item("calc2")).toHaveClass("dim");
+    expect(container.querySelector('[data-edge="arch->os"]')).toHaveClass("next");
+    expect(container.querySelector('[data-edge="data->arch"]')).toHaveClass("before");
+    fireEvent.mouseLeave(screen.getByRole("button", { name: /^CSCI 2021,/ }));
+    expect(item("calc2")).not.toHaveClass("dim");
+  });
+
+  it("keeps other routes out of the box and in the hover text", () => {
+    const routed = buildFlowModel({
+      ...graph,
+      requirements: [{ ...graph.requirements[3], alternatives: { requirement: "Data", shown: "Option 1", others: ["Option 2", "Option 3"] } }],
+    }, []);
+    render(<FlowchartView model={routed} selected={null} onOpen={() => {}} />);
+    const node = screen.getByRole("button", { name: /^CSCI 1933,/ });
+    expect(within(node).queryByText(/Other routes/, { selector: "text" })).toBeNull();
+    expect(node.querySelector("title")!.textContent).toMatch(/Other routes: Option\u00a0?2, Option\u00a0?3/);
+  });
+
+  it("names same-term prerequisites in the hover text instead of a dotted line", () => {
+    const m = buildFlowModel(treeGraph, []);
+    const { container } = render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
+    expect(container.querySelector(".fc-edge.concurrent")).toBeNull();
+    const node = screen.getByRole("button", { name: /^CSCI 1933,/ });
+    expect(node.querySelector("title")!.textContent).toContain("Can take in the same term as calc1");
+  });
+
+  it("drops a trailing Requirement from a card title but keeps it in the hover text", () => {
+    const named = { ...model, items: model.items.map((i) => (i.kind === "card" && i.id === "electives" ? { ...i, label: "Technical Electives Requirement" } : i)) };
+    render(<FlowchartView model={named} selected={null} onOpen={() => {}} />);
+    const head = screen.getByRole("button", { name: /^Technical Electives Requirement,/ });
+    expect(within(head).getByText("Technical Electives", { selector: "text" })).toBeInTheDocument();
+    expect(head.querySelector("title")!.textContent).toMatch(/^Technical Electives Requirement/);
+  });
+
+  it("shows only the main rule on a closed card", () => {
+    render(<FlowchartView model={model} selected={null} onOpen={() => {}} />);
+    const head = screen.getByRole("button", { name: /^Technical electives,/ });
+    expect(within(head).getByText("23 credits")).toBeInTheDocument();
+    expect(within(head).queryByText(/11 of those credits/, { selector: "text" })).toBeNull();
+    fireEvent.click(head);
+    expect(within(head).getByText(/11 of those credits/, { selector: "text" })).toBeInTheDocument();
+  });
+
+  it("spells out text-only prerequisites only for electives still ahead", () => {
+    const m = buildFlowModel(treeGraph, [course("CSCI 5801", "done", "Completed")]);
+    render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Technical electives,/ }));
+    expect(screen.getByRole("button", { name: /^CSCI 5801, ✓ Done$/ })).toBeInTheDocument();
+  });
+
+  it("points a picked elective's prerequisite at its row and notes text-only prerequisites", () => {
+    const m = buildFlowModel(treeGraph, [course("CSCI 5521", "plan", "Fall 2027"), course("CSCI 5801", "plan", "Spring 2028")]);
+    const { container } = render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
+    const edge = () => container.querySelector('[data-edge="algo->electives"]')!;
+    const closed = edge().getAttribute("d");
+    fireEvent.click(screen.getByRole("button", { name: /^Technical electives,/ }));
+    expect(edge().getAttribute("d")).not.toBe(closed);
+    expect(screen.getByRole("button", { name: /^CSCI 5801, Spring 2028, Needs CSci 3081W or grad student/ })).toBeInTheDocument();
+  });
+
+  it("grows to fill a wide screen until the student zooms", async () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(5000);
+    try {
+      const { ref, container } = setup();
+      const svg = container.querySelector("svg.fc")!;
+      const natural = Number(svg.getAttribute("viewBox")!.split(" ")[2]);
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(natural * 1.3);
+      await import("react").then(({ act }) => act(() => ref.current!.zoomBy(1 / 1.3)));
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(natural);
+      await import("react").then(({ act }) => act(() => ref.current!.reset()));
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(natural * 1.3);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps its natural size on a narrow screen", () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    try {
+      const { container } = setup();
+      const svg = container.querySelector("svg.fc")!;
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(Number(svg.getAttribute("viewBox")!.split(" ")[2]));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("zooms the SVG and resets it", async () => {
+    const { ref, container } = setup();
+    const svg = container.querySelector("svg.fc")!;
+    const w = Number(svg.getAttribute("width"));
+    await import("react").then(({ act }) => act(() => ref.current!.zoomBy(1.5)));
+    expect(Number(svg.getAttribute("width"))).toBeCloseTo(w * 1.5);
+    await import("react").then(({ act }) => act(() => ref.current!.reset()));
+    expect(Number(svg.getAttribute("width"))).toBeCloseTo(w);
+  });
+});
