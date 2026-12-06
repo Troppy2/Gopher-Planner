@@ -124,9 +124,9 @@ Plan saves refresh summary and coursework. Coursework saves/imports refresh plan
 
 ### Graph and interaction
 
-[`GraphCanvas.tsx`](../frontend/src/screens/flow-chart/components/GraphCanvas.tsx) owns Canvas interaction; graph helpers build the model and draw it with a D3 force simulation. Layout state is a visualization concern, not plan persistence.
+The Graph tab is a left-to-right prerequisite flowchart of the student's whole major. [`useProgramFlow`](../frontend/src/screens/flow-chart/flowchart/useProgramFlow.ts) loads `GET /programs/<id>/graph` for the profile's major and catalog term. Pure functions in [`flowchart/`](../frontend/src/screens/flow-chart/flowchart/) turn it into the chart: `model.ts` combines requirement slots and prerequisite trees with the plan's course statuses, `layout.ts` assigns columns by prerequisite depth and orders each column, and `chains.ts` picks the main lines that get arrow colors. [`FlowchartView.tsx`](../frontend/src/screens/flow-chart/components/FlowchartView.tsx) draws it in SVG, so every course and card is a keyboard-focusable button. Layout is recomputed from data and never persisted.
 
-The semester view is the text-oriented alternative. Ordinary wheel input scrolls the page; explicit Ctrl/Command-wheel gestures zoom the graph. Course details are a non-modal drawer, so viewing a course does not lock the rest of the page. Other dialogs retain their own modal behavior.
+The semester view is the text-oriented alternative. Ordinary wheel input scrolls the chart; the zoom buttons scale it. Course details are a non-modal drawer, so viewing a course does not lock the rest of the page. Other dialogs retain their own modal behavior.
 
 ### Loading and failure states
 
