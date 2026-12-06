@@ -130,11 +130,16 @@ def test_graph_lists_requirements_as_courses_and_choices(client, make_user, logi
     ]
     electives = slots[-1]
     assert electives["label"] == "Synthetic electives"
-    assert electives["constraints"] == [
+    assert [{k: v for k, v in c.items() if k not in ("summary", "cap")} for c in electives["constraints"]] == [
         {"type": "credits", "courseSet": "electives", "minCredits": 9},
         {"type": "credits", "courseSet": "test-upper", "minCredits": 6},
         {"type": "count", "courseSet": "math-electives", "minCourses": 1},
         {"type": "count", "courseSet": "capped", "maxCourses": 1},
+    ]
+    assert [(c["summary"], c["cap"]) for c in electives["constraints"][1:]] == [
+        ("6 credits from a list of 5 courses", False),
+        ("1 course from MATH 3001", False),
+        ("At most 1 course from TEST 3900, TEST 3901", True),
     ]
     # Review notes are not requirements a student schedules.
     assert all(slot["groupId"] != "libed" for slot in slots)
@@ -200,3 +205,18 @@ def test_nodes_carry_the_full_prerequisite_tree(client, make_user, login_as, pro
     nodes = {node["code"]: node for node in graph(client).json["nodes"]}
     assert nodes["TEST 1002"]["prerequisites"]["type"] in ("course", "all_of", "any_of")
     assert nodes["TEST 3003"]["prerequisites"] is None
+
+
+@pytest.mark.parametrize("rule, codes, expected", [
+    ({"type": "credits", "minCredits": 11}, [f"CSCI {4000 + i}" for i in range(12)], ("11 credits must be CSCI", False)),
+    ({"type": "count", "minCourses": 1, "label": "Upper Division Math-Oriented Requirement"},
+     ["CSCI 4011", "MATH 4242", "STAT 5101", "MATH 5651"], ("1 course from Upper Division Math-Oriented", False)),
+    ({"type": "credits", "minCredits": 2, "maxCredits": 4, "label": "Thesis Courses"}, ["ANSC 4999"], ("2 to 4 credits from ANSC 4999", False)),
+    ({"type": "count", "maxCourses": 2, "label": "At most 2 GDES and PDES courses"}, ["GDES 1111", "PDES 2222"],
+     ("At most 2 GDES and PDES courses", True)),
+    ({"type": "credits", "minCredits": 1}, [f"X {i}" for i in range(5)], ("1 credit from a list of 5 courses", False)),
+])
+def test_constraint_summaries_are_generated_the_same_way_for_every_program(rule, codes, expected):
+    from app.services.program_graph import constraint_summary
+    summary = constraint_summary(rule, codes)
+    assert (summary["summary"], summary["cap"]) == expected

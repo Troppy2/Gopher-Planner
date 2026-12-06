@@ -3,6 +3,8 @@
 Nodes are every course the program references. Edges come from the same resolved
 prerequisite metadata the planner uses, so the graph and plan validation agree.
 """
+import re
+
 from app.repositories.catalog import find_courses
 from app.services.metadata import referenced_codes, resolve_course
 from app.services.programs import REVIEWED_PROGRAM_IDS, _index
@@ -124,6 +126,48 @@ def _constraint(rule):
     return out
 
 
+LARGE_SET = 10  # a list this long reads better as "must be CSCI" than as a list or a name
+SHORT_LIST = 3  # a list this short is named course by course
+NAME_SUFFIX = re.compile(r"\s+(requirements?|courses?)$", re.IGNORECASE)
+
+
+def _amount(rule):
+    """'11 credits', '1 course', '2 to 4 credits' or 'At most 2 courses' from a count or credit rule."""
+    unit = "credit" if rule["type"] == "credits" else "course"
+    low = rule.get("minCredits" if unit == "credit" else "minCourses")
+    high = rule.get("maxCredits" if unit == "credit" else "maxCourses")
+    plural = lambda n: f"{n} {unit}{'' if n == 1 else 's'}"
+    if low is not None and high is not None:
+        return plural(low) if low == high else f"{low} to {plural(high)}"
+    if low is not None:
+        return plural(low)
+    return f"At most {plural(high)}"
+
+
+def constraint_summary(rule, codes):
+    """A short, generated line for a count or credit rule, so every program reads the same way.
+
+    A long list from one subject becomes "11 credits must be CSCI"; a short list names its
+    courses; anything else uses the rule's own label without trailing "Requirement" or
+    "Courses". Caps ("at most") are marked so the chart can keep them out of the card header.
+    """
+    amount = _amount(rule)
+    subjects = {code.split()[0] for code in codes}
+    is_cap = rule.get("minCourses") is None and rule.get("minCredits") is None
+    if is_cap and rule.get("label"):
+        # Cap labels already say "At most ...".
+        return {"summary": rule["label"].strip(), "cap": True}
+    if len(codes) >= LARGE_SET and len(subjects) == 1:
+        text = f"{amount} must be {subjects.pop()}"
+    elif codes and len(codes) <= SHORT_LIST:
+        text = f"{amount} from {', '.join(codes)}"
+    elif rule.get("label"):
+        text = f"{amount} from {NAME_SUFFIX.sub('', rule['label'].strip())}"
+    else:
+        text = f"{amount} from a list of {len(codes)} courses"
+    return {"summary": text, "cap": is_cap}
+
+
 def _preferred(children):
     for child in children:
         if child.get("preferred") or "preferred" in (child.get("label") or "").lower():
@@ -156,6 +200,9 @@ def requirement_slots(program):
                     codes.append(code)
         return codes
 
+    def described(rule):
+        return {**_constraint(rule), **constraint_summary(rule, set_codes([rule]))}
+
     def add(rule, group, label, kind, options, constraints, alternatives):
         slot = {"id": rule["id"], "groupId": group["id"], "groupLabel": group["label"],
                 "category": group.get("category"), "label": label, "kind": kind,
@@ -175,14 +222,14 @@ def requirement_slots(program):
         if rule["type"] == "course":
             add(rule, group, rule.get("label"), "course", [rule["code"]], [], alternatives)
         elif _is_set_rule(rule):
-            add(rule, group, label, "choice", set_codes([rule]), [_constraint(rule)], alternatives)
+            add(rule, group, label, "choice", set_codes([rule]), [described(rule)], alternatives)
         elif not set_like and rule["type"] == "any" and len(children) > 1:
             chosen = _preferred(children)
             others = [_route_name(child) for child in children if child is not chosen]
             walk(chosen, group, label, {"requirement": label, "shown": _route_name(chosen), "others": others},
                  own_label=False)
         elif set_like and all(_is_set_rule(child) for child in children):
-            add(rule, group, label, "choice", set_codes(children), [_constraint(child) for child in children],
+            add(rule, group, label, "choice", set_codes(children), [described(child) for child in children],
                 alternatives)
         elif set_like and len(children) == 1:
             add(children[0], group, label, "course", [children[0]["code"]], [], alternatives)

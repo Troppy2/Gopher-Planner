@@ -119,6 +119,14 @@ describe("FlowchartView", () => {
     expect(node.querySelector("title")!.textContent).toContain("Can take in the same term as calc1");
   });
 
+  it("drops a trailing Requirement from a card title but keeps it in the hover text", () => {
+    const named = { ...model, items: model.items.map((i) => (i.kind === "card" && i.id === "electives" ? { ...i, label: "Technical Electives Requirement" } : i)) };
+    render(<FlowchartView model={named} selected={null} onOpen={() => {}} />);
+    const head = screen.getByRole("button", { name: /^Technical Electives Requirement,/ });
+    expect(within(head).getByText("Technical Electives", { selector: "text" })).toBeInTheDocument();
+    expect(head.querySelector("title")!.textContent).toMatch(/^Technical Electives Requirement/);
+  });
+
   it("shows only the main rule on a closed card", () => {
     render(<FlowchartView model={model} selected={null} onOpen={() => {}} />);
     const head = screen.getByRole("button", { name: /^Technical electives,/ });

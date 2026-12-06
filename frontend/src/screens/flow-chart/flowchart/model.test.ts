@@ -1,5 +1,6 @@
+import type { RequirementConstraint } from "@/api/types";
 import { describe, expect, it } from "vitest";
-import { baseCode, buildFlowModel, conditionText, isSinglePick, ruleLines } from "./model";
+import { baseCode, buildFlowModel, conditionText, isSinglePick, ruleDetails, ruleLines } from "./model";
 import type { FlowCardItem, FlowCourseItem } from "./model";
 import { course, graph, treeGraph } from "./fixtures";
 
@@ -38,6 +39,7 @@ describe("buildFlowModel", () => {
     expect(card.singlePick).toBe(false);
     expect(card.picked).toEqual([{ code: "CSCI 5521", status: "plan", term: "Fall 2027" }]);
     expect(card.rules).toEqual(["23 credits", "11 of those credits with a CSCI designator"]);
+    expect(card.details).toEqual(["23 credits", "11 of those credits with a CSCI designator"]);
     expect(model.edges.some((e) => e.target === "electives" || e.source === "electives")).toBe(false);
   });
 
@@ -78,6 +80,16 @@ describe("rules", () => {
     expect(isSinglePick([{ type: "count", courseSet: "a", minCourses: 1 }, { type: "count", courseSet: "a", maxCourses: 1 }])).toBe(true);
     expect(isSinglePick([{ type: "count", courseSet: "a", minCourses: 1 }, { type: "count", courseSet: "b", maxCourses: 1 }])).toBe(false);
     expect(isSinglePick([{ type: "credits", courseSet: "a", minCredits: 23 }])).toBe(false);
+  });
+
+  it("uses generated summaries after the main rule and keeps caps out of the header", () => {
+    const rules: RequirementConstraint[] = [
+      { type: "credits", minCredits: 23, label: "23 credits of technical electives" },
+      { type: "credits", minCredits: 11, label: "11 of those credits with a CSCI designator", summary: "11 credits must be CSCI" },
+      { type: "count", maxCourses: 2, label: "At most 2 GDES and PDES courses", summary: "At most 2 GDES and PDES courses", cap: true },
+    ];
+    expect(ruleLines(rules, false)).toEqual(["23 credits", "11 credits must be CSCI"]);
+    expect(ruleDetails(rules)).toEqual(["23 credits of technical electives", "11 of those credits with a CSCI designator", "At most 2 GDES and PDES courses"]);
   });
 
   it("writes short rule lines", () => {

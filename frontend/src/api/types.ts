@@ -294,6 +294,10 @@ export interface RequirementConstraint {
   minCredits?: number;
   maxCredits?: number;
   label?: string;
+  /** Generated short line, such as "11 credits must be CSCI". */
+  summary?: string;
+  /** An "at most" rule, kept out of the card header. */
+  cap?: boolean;
 }
 
 /** One requirement a student fills: a required course, or a choice from a course list. */

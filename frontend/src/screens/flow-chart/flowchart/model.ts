@@ -36,6 +36,8 @@ export interface FlowCardItem extends ItemBase {
   label: string;
   /** Short rule lines for the card header, such as "Choose 1" or "23 credits". */
   rules: string[];
+  /** Every rule in its official wording, for the hover text. */
+  details: string[];
   options: OptionState[];
   /** Options the student has completed, is taking or has planned. */
   picked: OptionState[];
@@ -101,10 +103,18 @@ function shortRule(c: RequirementConstraint) {
   return `At most ${plural(c.maxCourses ?? 0, "course")}`;
 }
 
-/** Header lines for a card. The first rule is shortened; later ones keep their sourced labels. */
+/**
+ * Header lines for a card: the main rule from its numbers, then each further rule's generated
+ * summary ("11 credits must be CSCI"). "At most" caps stay out of the header; see ruleDetails.
+ */
 export function ruleLines(constraints: RequirementConstraint[], singlePick: boolean) {
   if (singlePick) return ["Choose 1"];
-  return constraints.map((c, i) => (i > 0 && c.label ? c.label : shortRule(c)));
+  return constraints.flatMap((c, i) => (i === 0 ? [shortRule(c)] : c.cap ? [] : [c.summary ?? c.label ?? shortRule(c)]));
+}
+
+/** Every rule in its official wording, for the hover text. */
+export function ruleDetails(constraints: RequirementConstraint[]) {
+  return constraints.map((c) => c.label ?? c.summary ?? shortRule(c));
 }
 
 /**
@@ -156,6 +166,7 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowMode
       kind: "card",
       label: slot.label ?? slot.groupLabel,
       rules: ruleLines(slot.constraints, single),
+      details: ruleDetails(slot.constraints),
       options,
       picked,
       singlePick: single,

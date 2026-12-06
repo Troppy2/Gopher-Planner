@@ -22,6 +22,9 @@ interface Props {
 export const CHAIN_COLORS = ["#7A0019", "#1E6B4A", "#8A5000", "#201A1B"];
 
 const W = 148;
+/** Elective cards sit alone in the last column, so they can be wider without crowding courses. */
+const WIDE = 190;
+const WIDE_EXTRA = 6; // characters gained per line at WIDE
 const PAD = 10;
 const CHARS = 20; // about 128px of 12px interface text
 const SMALL_CHARS = 22; // 11px text
@@ -38,7 +41,7 @@ const MAX_SCALE = 2;
 
 interface CourseText { kind: "course"; others: string | null }
 interface Row { o: OptionState; note: string[]; full: string | null }
-interface CardText { kind: "card"; label: string[]; rules: string[]; summary: string; rows: Row[]; hidden: number }
+interface CardText { kind: "card"; w: number; label: string[]; rules: string[]; summary: string; rows: Row[]; hidden: number }
 type ItemText = CourseText | CardText;
 
 /** Options picked first (most advanced first), then the rest in catalog order. */
@@ -53,17 +56,20 @@ function textFor(item: FlowItem, open: boolean, all: boolean): ItemText {
   }
   const options = sortedOptions(item);
   const shown = !open ? [] : all ? options : options.slice(0, MAX_ROWS);
+  const extra = item.singlePick ? 0 : WIDE_EXTRA;
   return {
     kind: "card",
-    label: wrap(item.label, CHARS - 2, 2),
+    w: item.singlePick ? W : WIDE,
+    // A trailing "Requirement" adds nothing on a requirement card; the hover text keeps the full name.
+    label: wrap(item.label.replace(/\s+requirements?$/i, ""), CHARS - 2 + extra, 3),
     // Closed cards show only the main rule; the rest appear when the card is open.
-    rules: (open ? item.rules : item.rules.slice(0, 1)).flatMap((r) => wrap(r, SMALL_CHARS, 2)),
+    rules: (open ? item.rules : item.rules.slice(0, 1)).flatMap((r) => wrap(r, SMALL_CHARS + extra, 2)),
     summary: item.picked.length
       ? `${item.picked.length} picked · ${item.options.length} options`
       : `${item.options.length} ${item.options.length === 1 ? "option" : "options"}`,
     rows: shown.map((o) => {
       const full = item.notes[o.code] ?? null;
-      return { o, full, note: full ? wrap(`Needs ${full}`, SMALL_CHARS, NOTE_LINES) : [] };
+      return { o, full, note: full ? wrap(`Needs ${full}`, SMALL_CHARS + extra, NOTE_LINES) : [] };
     }),
     hidden: open ? options.length - shown.length : 0,
   };
@@ -87,7 +93,7 @@ function sizeOf(t: ItemText): Size {
   if (t.kind === "course") return { w: W, h: 8 + CODE_H + LINE_H + (t.others ? SMALL_H : 0) + 8 };
   const { end } = rowTops(t);
   const more = t.hidden > 0 || t.rows.length > MAX_ROWS ? ROW_H : 0;
-  return { w: W, h: t.rows.length ? end + more + 6 : headerHeight(t) };
+  return { w: t.w, h: t.rows.length ? end + more + 6 : headerHeight(t) };
 }
 
 /**
@@ -351,7 +357,7 @@ function CardNode({ item, text, size, active, open, selected, unlocked, events, 
       <Ring size={size} show={active} selected={false} />
       <rect className="fc-box" width={size.w} height={size.h} rx={8} />
       <g className="fc-card-head" aria-label={label} aria-expanded={open} {...events}>
-        <title>{[item.label, ...item.rules].join("\n")}</title>
+        <title>{[item.label, ...item.details].join("\n")}</title>
         <rect className="fc-hit" width={size.w} height={headerH} rx={8} />
         {lines}
         {open && <line className="fc-divider" x1={PAD} x2={size.w - PAD} y1={headerH - 0.5} y2={headerH - 0.5} />}
