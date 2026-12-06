@@ -3,7 +3,9 @@
 Evidence allocation is deterministic and greedy. Within a no-reuse ``all`` rule, specific
 course rules claim evidence before alternatives and set-based quotas. Top-level groups claim
 evidence in file order and reuse it only under one sourced sharing declaration covering every
-group that uses the course. This is not a global optimizer; see the v2 contract.
+group that uses the course. Overlay groups (``"overlay": true``, used for upper division writing
+intensive within the major) read all evidence without consuming any. This is not a global
+optimizer; see the v2 contract.
 """
 from dataclasses import dataclass, field
 
@@ -99,15 +101,18 @@ class Evaluation:
         declarations = [set(entry["groups"]) for entry in self.program.get("sharing", [])]
         for group in self.program["groups"]:
             gid = group["id"]
-            available = {
+            overlay = group.get("overlay", False)
+            # An overlay group reads every course and consumes none, so its place in the file never matters.
+            available = set(self.by_code) if overlay else {
                 code for code in self.by_code
                 if not used_by.get(code) or any(gid in declared and used_by[code] <= declared for declared in declarations)
             }
             outcome = self.node(group["rule"], available, group.get("gradePolicy"))
             outcome = self.waive(gid, outcome)
             self.outcomes[gid] = outcome
-            for code in outcome.consumed:
-                used_by.setdefault(code, set()).add(gid)
+            if not overlay:
+                for code in outcome.consumed:
+                    used_by.setdefault(code, set()).add(gid)
         return self.outcomes
 
     def waive(self, identity, outcome):

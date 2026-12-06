@@ -285,3 +285,153 @@ def test_unresolved_evidence_too_small_for_a_quota_leaves_it_unsatisfied():
     assert (entry(one, "quota")["completedStatus"], entry(one, "two")["completedStatus"]) == ("unsatisfied", "unsatisfied")
     two = evaluate(program, [attempt("TEST 1001"), attempt("TEST 1002")])
     assert (entry(two, "quota")["completedStatus"], entry(two, "two")["completedStatus"]) == ("needs_review", "needs_review")
+
+
+# Overlay groups (upper division writing intensive within the major): the official program text says
+# these courses "may also fulfill other major requirements", so an overlay group reads every course
+# without consuming any. See docs/specs/program-requirements-v2.md.
+
+WI = {"wi": {"codes": ["TEST 3001W", "TEST 3002W"], "sourceRef": "s"}}
+
+
+def wi_group(identity="udwi", *, policy=POLICY, overlay=True, minimum=1, cap=None):
+    rule = {"id": f"{identity}-count", "type": "count", "courseSet": "wi", "minCourses": minimum, "sourceRef": "s"}
+    if cap is not None:
+        rule["maxCourses"] = cap
+    value = group(identity, rule, policy)
+    if overlay is not None:
+        value["overlay"] = overlay
+    return value
+
+
+def statuses(result, *identities, kind="completedStatus"):
+    return [entry(result, identity)[kind] for identity in identities]
+
+
+def test_overlay_group_counts_a_course_an_earlier_group_already_used():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group()], sets=WI)
+    result = evaluate(program, [attempt("TEST 3001W")])
+    assert statuses(result, "core", "udwi") == ["satisfied", "satisfied"]
+    assert entry(result, "udwi")["completedEvidence"]["matchedCodes"] == ["TEST 3001W"]
+    assert entry(result, "core")["completedEvidence"]["matchedCodes"] == ["TEST 3001W"]
+
+
+def test_without_the_overlay_flag_the_same_program_reports_the_writing_group_short():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(overlay=None)], sets=WI)
+    assert statuses(evaluate(program, [attempt("TEST 3001W")]), "core", "udwi") == ["satisfied", "unsatisfied"]
+
+
+def test_overlay_false_behaves_exactly_like_an_absent_flag():
+    absent = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(overlay=None)], sets=WI)
+    false = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(overlay=False)], sets=WI)
+    courses = [attempt("TEST 3001W")]
+    assert evaluate(absent, courses) == evaluate(false, courses)
+
+
+def test_an_overlay_group_listed_first_does_not_take_the_course_from_later_groups():
+    program = make_program([wi_group(), group("core", course("core-w", "TEST 3001W"))], sets=WI)
+    assert statuses(evaluate(program, [attempt("TEST 3001W")]), "udwi", "core") == ["satisfied", "satisfied"]
+    consuming = make_program([wi_group(overlay=None), group("core", course("core-w", "TEST 3001W"))], sets=WI)
+    assert statuses(evaluate(consuming, [attempt("TEST 3001W")]), "udwi", "core") == ["satisfied", "unsatisfied"]
+
+
+def test_results_do_not_depend_on_where_the_overlay_group_sits():
+    core, elective = group("core", course("core-w", "TEST 3001W")), group("elective", course("elective-w", "TEST 3002W"))
+    courses = [attempt("TEST 3001W"), attempt("TEST 3002W", status="plan", grade=None)]
+    outcomes = set()
+    for groups in ([wi_group(), core, elective], [core, wi_group(), elective], [core, elective, wi_group()]):
+        result = evaluate(make_program(groups, sets=WI), courses)
+        outcomes.add(tuple(statuses(result, "core", "elective", "udwi") + statuses(result, "core", "elective", "udwi", kind="projectedStatus")))
+    assert outcomes == {("satisfied", "unsatisfied", "satisfied", "satisfied", "satisfied", "satisfied")}
+
+
+def test_an_overlay_group_never_lets_two_ordinary_groups_share_a_course():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(),
+                            group("elective", course("elective-w", "TEST 3001W"))], sets=WI)
+    assert statuses(evaluate(program, [attempt("TEST 3001W")]), "core", "udwi", "elective") == ["satisfied", "satisfied", "unsatisfied"]
+
+
+def test_sharing_between_ordinary_groups_still_works_beside_an_overlay_group():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(),
+                            group("elective", course("elective-w", "TEST 3001W"))], sets=WI,
+                           sharing=[{"groups": ["core", "elective"], "sourceRef": "s"}])
+    assert statuses(evaluate(program, [attempt("TEST 3001W")]), "core", "udwi", "elective") == ["satisfied"] * 3
+
+
+def test_two_overlay_groups_can_both_read_the_same_course():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group("udwi"), wi_group("udwi-two")], sets=WI)
+    assert statuses(evaluate(program, [attempt("TEST 3001W")]), "core", "udwi", "udwi-two") == ["satisfied"] * 3
+
+
+def test_overlay_group_still_needs_a_course_from_its_own_set():
+    program = make_program([group("core", course("core-x", "TEST 1001")), wi_group()], sets=WI)
+    assert statuses(evaluate(program, [attempt("TEST 1001")]), "core", "udwi") == ["satisfied", "unsatisfied"]
+    assert statuses(evaluate(program, []), "udwi") == ["unsatisfied"]
+
+
+def test_overlay_group_counts_unique_courses_and_respects_its_bounds():
+    program = make_program([wi_group(minimum=2)], sets=WI)
+    repeated = [attempt("TEST 3001W", "D", term="Fall 2025"), attempt("TEST 3001W", "A", term="Spring 2026")]
+    assert statuses(evaluate(program, repeated), "udwi") == ["unsatisfied"]
+    assert statuses(evaluate(program, [attempt("TEST 3001W"), attempt("TEST 3002W")]), "udwi") == ["satisfied"]
+
+
+def test_completed_and_projected_overlay_status_are_evaluated_separately():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group()], sets=WI)
+    for status in ("prog", "plan"):
+        result = evaluate(program, [attempt("TEST 3001W", None, status)])
+        assert statuses(result, "core", "udwi") == ["unsatisfied", "unsatisfied"]
+        assert statuses(result, "core", "udwi", kind="projectedStatus") == ["satisfied", "satisfied"]
+
+
+def test_overlay_group_applies_its_own_grade_policy_not_the_earlier_groups():
+    strict = {"minGrade": "B", "allowS": False, "sourceRef": "s"}
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(policy=strict)], sets=WI)
+    assert statuses(evaluate(program, [attempt("TEST 3001W", "C")]), "core", "udwi") == ["satisfied", "unsatisfied"]
+    assert statuses(evaluate(program, [attempt("TEST 3001W", "B")]), "core", "udwi") == ["satisfied", "satisfied"]
+
+
+@pytest.mark.parametrize("grade,expected", [("F", "unsatisfied"), ("W", "unsatisfied"), ("S", "unsatisfied"), ("C-", "satisfied")])
+def test_failing_and_non_letter_grades_do_not_count_toward_an_overlay_group(grade, expected):
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group()], sets=WI)
+    assert statuses(evaluate(program, [attempt("TEST 3001W", grade)]), "core", "udwi") == [expected, expected]
+
+
+def test_overlay_group_without_a_grade_policy_is_a_review_gap():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(policy=None)], sets=WI)
+    item = entry(evaluate(program, [attempt("TEST 3001W")]), "udwi")
+    assert item["completedStatus"] == "needs_review"
+    assert any("grade" in detail.lower() for detail in item["details"])
+
+
+def test_review_rules_inside_an_overlay_group_are_never_silently_satisfied():
+    rule = {"id": "udwi-any", "type": "any", "sourceRef": "s", "children": [
+        {"id": "udwi-count", "type": "count", "courseSet": "wi", "minCourses": 1, "sourceRef": "s"},
+        {"id": "udwi-review", "type": "review", "message": "Advisor-approved writing course", "sourceRef": "s"}]}
+    program = make_program([{**group("udwi", rule), "overlay": True}], sets=WI)
+    assert statuses(evaluate(program, []), "udwi") == ["needs_review"]
+    assert statuses(evaluate(program, [attempt("TEST 3001W")]), "udwi") == ["satisfied"]
+
+
+def test_adjustments_can_waive_an_overlay_group_and_be_triggered_by_one():
+    waiver = [{"id": "waive", "sourceRef": "s", "whenAnySatisfied": ["core-w"], "effects": [{"targetId": "udwi", "satisfy": True}]}]
+    program = make_program([group("core", course("core-w", "TEST 1001")), wi_group()], sets=WI, adjustments=waiver)
+    item = entry(evaluate(program, [attempt("TEST 1001")]), "udwi")
+    assert (item["completedStatus"], item["completedEvidence"]["appliedAdjustments"]) == ("satisfied", ["waive"])
+    trigger = [{"id": "skip", "sourceRef": "s", "whenAnySatisfied": ["udwi-count"], "effects": [{"targetId": "later-x", "satisfy": True}]}]
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group(),
+                            group("later", course("later-x", "TEST 2001"))], sets=WI, adjustments=trigger)
+    assert statuses(evaluate(program, [attempt("TEST 3001W")]), "later") == ["satisfied"]
+
+
+def test_overlay_evaluation_is_deterministic_and_does_not_mutate_inputs():
+    program = make_program([wi_group(), group("core", course("core-w", "TEST 3001W"))], sets=WI)
+    courses = [attempt("TEST 3001W"), attempt("TEST 3002W", None, "plan")]
+    snapshot = copy.deepcopy((program, courses))
+    assert evaluate(program, courses) == evaluate(program, courses)
+    assert (program, courses) == snapshot
+
+
+def test_an_overlay_group_alone_reports_no_requirements_incomplete_warning_once_met():
+    program = make_program([group("core", course("core-w", "TEST 3001W")), wi_group()], sets=WI)
+    assert evaluate(program, [attempt("TEST 3001W")])["warnings"] == []

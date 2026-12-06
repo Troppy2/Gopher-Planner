@@ -223,3 +223,64 @@ def test_overlay_preferred_courses_are_copied_to_the_program():
 
     program = validate_program(build(native([courses_rule("a", [("and", ["1"])])]), overlay={"sources": {}, "preferredCourses": ["TEST 1001"]}))
     assert program["preferredCourses"] == ["TEST 1001"]
+
+
+ALSO = ("<p>Students are required to take one upper division writing intensive course within the major. If that "
+        "requirement has not been satisfied within the core major requirements, students must choose one course from "
+        "the following list. Some of these courses may also fulfill other major requirements.</p>")
+
+
+def section(identity, name, description=None):
+    rule = courses_rule(identity, [("and", ["2"]), ("and", ["3"])], minCourses=1)
+    if description is not None:
+        rule["description"] = description
+    return {"id": identity, "name": name, "requirementLevel": "programRequirements", "rules": [rule]}
+
+
+def overlays(*sections):
+    program = build(native([], sections=list(sections)))
+    return {group["label"]: group.get("overlay") for group in program["groups"]}
+
+
+@pytest.mark.parametrize("name", ["Upper Division Writing Intensive within the major",
+                                  "Upper-Division Writing Intensive Coursework within the Major",
+                                  " Upper Division Writing Intensive within the Major ",
+                                  "Upper Division Writing Intensive Courses"])
+def test_writing_intensive_sections_whose_text_allows_double_counting_become_overlay_groups(name):
+    from app.schemas.programs import validate_program
+
+    result = overlays(section("core", "Core", None), section("wi", name, ALSO))
+    assert result == {"Core": None, name.strip(): True}
+    validate_program(build(native([], sections=[section("core", "Core"), section("wi", name, ALSO)])))
+
+
+@pytest.mark.parametrize("description", [
+    "<p>Some of these courses may also fulfill other requirements.</p>",
+    "<p>Some of these courses may&nbsp;also&nbsp;satisfy other major requirements.</p>",
+    "<p>For the majority of students, this requirement will be satisfied within the core major requirements, "
+    "but students may choose a course from this list.</p>",
+])
+def test_each_sourced_wording_of_double_counting_is_recognized(description):
+    assert overlays(section("wi", "Upper Division Writing Intensive within the Major", description)) == {
+        "Upper Division Writing Intensive within the Major": True}
+
+
+@pytest.mark.parametrize("description", [None, "", "<p>Choose one course from the following list.</p>",
+                                         "<p>These courses may not also fulfill other major requirements.</p>"])
+def test_writing_intensive_sections_without_that_statement_keep_consuming_evidence(description):
+    assert overlays(section("wi", "Upper Division Writing Intensive within the major", description)) == {
+        "Upper Division Writing Intensive within the major": None}
+
+
+def test_other_sections_that_mention_double_counting_never_become_overlays():
+    """Mixed sections (for example a whole "Program Requirements" block) say this of one sub-rule only."""
+    assert overlays(section("prog", "Program Requirements", ALSO), section("found", "Foundation Courses", ALSO)) == {
+        "Program Requirements": None, "Foundation Courses": None}
+
+
+def test_overlay_flag_survives_an_overlay_file_that_replaces_the_groups_rule():
+    record = native([], sections=[section("core", "Core"), section("wi", "Upper Division Writing Intensive within the major", ALSO)])
+    replacement = {"id": "r-wi", "type": "course", "code": "TEST 1003", "sourceRef": "program"}
+    program = build(record, overlay={"replaceRules": {"r-wi": replacement}})
+    wi = next(group for group in program["groups"] if group["label"].startswith("Upper"))
+    assert wi["overlay"] is True and wi["rule"] == replacement

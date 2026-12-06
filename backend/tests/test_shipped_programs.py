@@ -136,3 +136,67 @@ def test_every_shipped_program_flattens_into_requirements_with_options(shipped):
         ("1 course from Upper Division Math-Oriented", False),
         ("At most 2 GDES and PDES courses", True),
     ]
+
+
+def test_overlay_flags_match_the_official_writing_intensive_text(shipped, snapshot):
+    """Every upper division writing intensive section whose official text lets its courses count toward other
+    requirements is an overlay group, and no other group is (guards against data rebuilt without the flag)."""
+    from scripts.build_programs import overlays_other_requirements, plain
+
+    for program in shipped:
+        sections = json.loads(snapshot[program["officialProgramId"]]["requirements_json"]) or {}
+        expected = sorted(plain(item.get("name") or "") for item in sections.get("requisitesSimple") or []
+                          if overlays_other_requirements(plain(item.get("name") or ""), item))
+        assert sorted(group["label"] for group in program["groups"] if group.get("overlay")) == expected, program["id"]
+    assert sum(1 for program in shipped for group in program["groups"] if group.get("overlay")) == 144
+
+
+def everything_done(program):
+    from app.services.metadata import referenced_codes
+
+    return [{"code": code, "credits": float(program["courseMetadata"][code]["minimumCredits"]), "status": "done",
+             "grade": "A", "term": "Fall 2025"} for code in sorted(referenced_codes(program))]
+
+
+def test_overlay_groups_neither_depend_on_nor_take_from_the_other_groups(shipped):
+    """Real-data invariants: an overlay group's result is the same with or without the rest of the program,
+    and removing it changes no other group's result."""
+    import copy
+    from app.services.requirements import evaluate_program
+
+    for program in (item for item in shipped if any(group.get("overlay") for group in item["groups"])):
+        courses = everything_done(program)
+        status = {row["id"]: row for row in evaluate_program(program, courses)["requirementProgress"]}
+        overlay_ids = {group["id"] for group in program["groups"] if group.get("overlay")}
+        alone = copy.deepcopy(program)
+        alone["groups"] = [group for group in alone["groups"] if group["id"] in overlay_ids]
+        alone["adjustments"] = []
+        if not program["adjustments"]:  # adjustments can be triggered by groups removed here
+            for row in evaluate_program(alone, courses)["requirementProgress"]:
+                assert row == status[row["id"]], (program["id"], row["label"])
+        without = copy.deepcopy(program)
+        without["groups"] = [group for group in without["groups"] if group["id"] not in overlay_ids]
+        for row in evaluate_program(without, courses)["requirementProgress"]:
+            assert row == status[row["id"]], (program["id"], row["label"])
+        for identity in overlay_ids:
+            assert status[identity]["completedStatus"] != "unsatisfied", (program["id"], status[identity]["label"])
+
+
+@pytest.mark.parametrize("name", ["statistical-science-bs", "mechanical-engineering-bme", "computer-science-bs"])
+def test_generated_plans_no_longer_report_the_writing_intensive_requirement_short(shipped, name):
+    """Regression: these majors' writing intensive course is also a core course, and the group came out
+    unsatisfied ("Short") even when the generated plan contained it."""
+    from app.services.metadata import resolve_course
+    from app.services.planning.generate import generate_plan
+    from app.services.requirements import evaluate_program
+
+    program = next(item for item in shipped if item["id"] == name)
+    metadata = {code: resolve_course(code, program, None) for code in program["courseMetadata"]}
+    terms = [f"{season} {year}" for year in range(2027, 2031) for season in ("Spring", "Fall")]
+    result = generate_plan(program, coursework=[], metadata=metadata, terms=terms, credit_load=16, base_credits=0, status="ok")
+    attempts = [{"code": item["code"], "credits": float(metadata[item["code"]]["minimumCredits"]), "status": "plan",
+                 "grade": None, "term": item["term"]} for item in result["placements"]]
+    progress = {row["id"]: row for row in evaluate_program(program, attempts)["requirementProgress"]}
+    for group in program["groups"]:
+        if group.get("overlay"):
+            assert progress[group["id"]]["projectedStatus"] in {"satisfied", "needs_review"}, group["label"]

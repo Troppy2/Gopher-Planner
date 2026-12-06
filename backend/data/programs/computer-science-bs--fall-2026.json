@@ -8596,6 +8596,7 @@
     "sourceRef": "program",
     "label": "Upper Division Writing Intensive within the major"
    },
+   "overlay": true,
    "gradePolicy": {
     "minGrade": "C-",
     "allowS": false,
@@ -8627,22 +8628,7 @@
    }
   }
  ],
- "sharing": [
-  {
-   "groups": [
-    "g-P2IW0BvN",
-    "g-8S6ARctZ"
-   ],
-   "sourceRef": "program"
-  },
-  {
-   "groups": [
-    "g-bpMRMsT3",
-    "g-8S6ARctZ"
-   ],
-   "sourceRef": "program"
-  }
- ],
+ "sharing": [],
  "adjustments": [
   {
    "id": "cs-substitution-waiver",
