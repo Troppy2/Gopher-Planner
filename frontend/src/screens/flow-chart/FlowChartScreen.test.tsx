@@ -74,13 +74,26 @@ describe("Graph tab", () => {
   it("warns when the program's requirements aren't reviewed", async () => {
     serve({ major: "CS" }, { catalogTerm: "Fall 2026" },
       () => HttpResponse.json({ ...graph, program: { ...graph.program, reviewed: false } }));
-    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-    try {
-      renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
-      expect(await screen.findByText("These requirements aren't reviewed yet")).toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
+    expect(await screen.findByText("These requirements aren't reviewed yet")).toBeInTheDocument();
+  });
+
+  it("draws the major's flowchart with the plan's statuses", async () => {
+    serve({ major: "CS" }, { catalogTerm: "Fall 2026", courses: [{ ...actionPlan.courses[0], code: "CSCI 1933", status: "prog", term: "Fall 2026" }] },
+      () => HttpResponse.json(graph));
+    renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
+    expect(await screen.findByRole("group", { name: "Prerequisite flowchart" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^CSCI 1933, .*In progress/ })).toBeInTheDocument();
+    expect(screen.queryByText("These requirements aren't reviewed yet")).not.toBeInTheDocument();
+  });
+
+  it("shows a fixed sentence, not the server's message, when the graph fails", async () => {
+    serve({ major: "CS" }, { catalogTerm: "Fall 2026" },
+      () => HttpResponse.json({ error: "Internal detail", code: "boom" }, { status: 500 }));
+    renderWithProviders(<FlowChartScreen />, { route: "/?view=graph" });
+    expect(await screen.findByText("We couldn't load the flowchart")).toBeInTheDocument();
+    expect(screen.getByText("The flowchart didn't load. Check your connection and try again.")).toBeInTheDocument();
+    expect(screen.queryByText(/Internal detail/)).not.toBeInTheDocument();
   });
 
   it("doesn't request programs on the Semesters tab", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { CalendarDays, Maximize, Minus, Network, Plus, RefreshCw } from "lucide-react";
 import { Button, Callout, EmptyState, IconButton, SegmentedControl, Select } from "@/ui";
@@ -9,9 +9,8 @@ import { lastPlanIndex } from "@/features/plan/planRules";
 import { useReducedMotion } from "@/hooks/useMediaQuery";
 import { ElectiveNote } from "@/features/plan/PlanLabels";
 import { SemesterView } from "./components/SemesterView";
-import { GraphCanvas } from "./components/GraphCanvas";
+import { CHAIN_COLORS, FlowchartView, type FlowchartControls } from "./components/FlowchartView";
 import { PlannerSkeleton } from "@/features/loading/ScreenSkeletons";
-import type { GraphControls } from "./components/GraphCanvas";
 import { useProgramFlow, type ProgramFlowState } from "./flowchart/useProgramFlow";
 import "./flow-chart.css";
 
@@ -26,7 +25,7 @@ export default function FlowChartScreen() {
   const { plan, profile, courses, goal, isLoading, error, refetch, add, addCourse, editCredits, remove, build, buildState, catalogTerm, selectCatalogTerm, announcement, announce: setLive, pendingCount } = usePlan();
   const [confirmBuild, setConfirmBuild] = useState(false);
   const reduced = useReducedMotion();
-  const graph = useRef<GraphControls>(null);
+  const graph = useRef<FlowchartControls>(null);
   const buildRequested = useRef(false);
   const flow = useProgramFlow({ major: profile?.major, catalogTerm, courses, enabled: view === "graph" && !!plan && !!profile });
 
@@ -92,10 +91,6 @@ export default function FlowChartScreen() {
     void runBuild();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsBuild, plan, profile]);
-
-  const openRef = useRef(course.open);
-  openRef.current = course.open;
-  const onSelect = useCallback((code: string) => openRef.current(code), []);
 
   if (error) {
     return (
@@ -220,46 +215,15 @@ export default function FlowChartScreen() {
               </Button>
             </div>
           </div>
-          <ul className="legend" aria-label="Legend">
-            <li>
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <circle cx="8" cy="8" r="5.5" fill="#1E6B4A" />
-              </svg>
-              Completed
-            </li>
-            <li>
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <circle cx="8" cy="8" r="5.5" fill="#FFCC33" stroke="#8A5F00" strokeWidth="2" />
-              </svg>
-              In progress
-            </li>
-            <li>
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <circle cx="8" cy="8" r="5.5" fill="#FBF8F2" stroke="#7A0019" strokeWidth="2" />
-              </svg>
-              Planned
-            </li>
-            <li>
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <circle cx="8" cy="8" r="5" fill="none" stroke="var(--muted)" strokeWidth="1.5" />
-              </svg>
-              Available
-            </li>
-            <li>
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <path d="M8 1.5L14.5 8L8 14.5L1.5 8z" fill="none" stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="2 2" />
-              </svg>
-              Locked
-            </li>
-          </ul>
           {flow.kind === "ready" ? <>
             {!flow.graph.program.reviewed && (
               <Callout tone="warn" title="These requirements aren't reviewed yet">
                 {flow.graph.program.name} was mapped from the catalog automatically. Check it against your APAS report.
               </Callout>
             )}
-            <GraphCanvas ref={graph} courses={courses} terms={plan.terms} selected={course.code} onSelect={onSelect} reducedMotion={reduced} />
-            <p className="hint graph-hint">Ctrl/Cmd + scroll to zoom. Drag a course to pin it.</p>
+            <FlowLegend />
+            <FlowchartView ref={graph} model={flow.model} selected={course.code} onOpen={course.open} />
+            <p className="hint graph-hint">Courses with no prerequisites are on the left. Select a course for details, or a requirement card to see its options.</p>
           </> : <FlowStateMessage state={flow} hasTerms={plan.availableCatalogTerms.length > 0} />}
         </>
       )}
@@ -297,8 +261,36 @@ function FlowStateMessage({ state, hasTerms }: { state: Exclude<ProgramFlowState
           title="We couldn't load the flowchart"
           action={<Button onClick={state.retry}><RefreshCw className="ic sm" aria-hidden />Try again</Button>}
         >
-          {state.message}
+          The flowchart didn't load. Check your connection and try again.
         </EmptyState>
       );
   }
+}
+
+/** Status is shown by border and text, so the legend draws the borders, not colors. */
+function FlowLegend() {
+  const box = (props: { fill?: string; stroke?: string; strokeWidth?: number; strokeDasharray?: string }) => (
+    <svg viewBox="0 0 16 16" aria-hidden>
+      <rect x="1.5" y="3" width="13" height="10" rx="2.5" fill={props.fill ?? "var(--surface-card)"} stroke={props.stroke ?? "var(--muted)"}
+        strokeWidth={props.strokeWidth ?? 1} strokeDasharray={props.strokeDasharray} />
+    </svg>
+  );
+  const line = (stroke: string, width: number, dash?: string) => (
+    <svg className="wide" viewBox="0 0 28 16" aria-hidden>
+      <path d="M2 8H26" stroke={stroke} strokeWidth={width} strokeDasharray={dash} strokeLinecap={dash === "1.5 3.5" ? "round" : undefined} />
+    </svg>
+  );
+  return (
+    <ul className="legend" aria-label="Legend">
+      <li>{box({ fill: "var(--surface-pressed)", stroke: "var(--border-strong)" })}Completed</li>
+      <li>{box({ stroke: "var(--ink)", strokeWidth: 2.5 })}In progress</li>
+      <li>{box({})}Planned</li>
+      <li>{box({ strokeDasharray: "3 2" })}Not planned</li>
+      <li className="lg-sep" aria-hidden />
+      <li>{line(CHAIN_COLORS[0], 2.25)}Main prerequisite line</li>
+      <li>{line("var(--border-strong)", 1.5)}Prerequisite</li>
+      <li>{line("var(--border-strong)", 1.5, "6 4")}One of several options</li>
+      <li>{line("var(--border-strong)", 1.5, "1.5 3.5")}Can take in the same term</li>
+    </ul>
+  );
 }

@@ -11,7 +11,7 @@ export type ProgramFlowState =
   | { kind: "no-major" }
   | { kind: "unknown-major"; major: string }
   | { kind: "needs-term" }
-  | { kind: "error"; message: string; retry: () => void }
+  | { kind: "error"; retry: () => void }
   | { kind: "ready"; graph: ProgramGraph; model: FlowModel };
 
 /**
@@ -36,13 +36,13 @@ export function useProgramFlow({ major, catalogTerm, courses, enabled }: {
   const model = useMemo(() => graphQ.data ? buildFlowModel(graphQ.data, courses) : null, [graphQ.data, courses]);
 
   if (!major) return { kind: "no-major" };
-  if (programsQ.error) return { kind: "error", message: programsQ.error.message, retry: () => void programsQ.refetch() };
+  if (programsQ.error) return { kind: "error", retry: () => void programsQ.refetch() };
   if (!programsQ.data) return { kind: "loading" };
   if (!programId) return { kind: "unknown-major", major };
   if (!catalogTerm) return { kind: "needs-term" };
   if (graphQ.error) {
     if (graphQ.error instanceof ApiError && graphQ.error.serverCode === "catalog_term_required") return { kind: "needs-term" };
-    return { kind: "error", message: graphQ.error.message, retry: () => void graphQ.refetch() };
+    return { kind: "error", retry: () => void graphQ.refetch() };
   }
   if (!graphQ.data || !model) return { kind: "loading" };
   return { kind: "ready", graph: graphQ.data, model };
