@@ -28,6 +28,18 @@ describe("buildFlowModel", () => {
     expect([intro.code, intro.status, intro.term]).toEqual(["CSCI 1133H", "prog", "Fall 2026"]);
   });
 
+  it("draws cross-listed options of one requirement as one course", () => {
+    const g = { ...graph, requirements: [...graph.requirements, {
+      id: "pdd", groupId: "core", groupLabel: "Core", category: "Major core", label: "Program Design", kind: "choice" as const,
+      options: ["CSCI 3081W", "MADR 3081W"],
+      constraints: [{ type: "count" as const, courseSet: "p", minCourses: 1 }, { type: "count" as const, courseSet: "p", maxCourses: 1 }],
+    }] };
+    const item = byId(buildFlowModel(g, []).items).get("pdd") as FlowCourseItem;
+    expect([item.kind, item.code, item.otherOptions]).toEqual(["course", "CSCI 3081W", []]);
+    const picked = byId(buildFlowModel(g, [course("MADR 3081W", "plan", "Fall 2027")]).items).get("pdd") as FlowCourseItem;
+    expect([picked.code, picked.otherOptions]).toEqual(["MADR 3081W", []]);
+  });
+
   it("keeps the most advanced status when a course appears twice in the plan", () => {
     const items = byId(buildFlowModel(graph, [course("CSCI 2021", "plan", "Spring 2027"), course("CSCI 2021", "done", "Fall 2025")]).items);
     expect((items.get("arch") as FlowCourseItem).status).toBe("done");

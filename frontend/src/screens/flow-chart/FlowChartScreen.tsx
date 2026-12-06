@@ -286,7 +286,6 @@ function FlowLegend() {
       <li>{box({ stroke: "var(--ink)", strokeWidth: 2.5 })}In progress</li>
       <li>{box({})}Planned</li>
       <li>{box({ strokeDasharray: "3 2" })}Not planned</li>
-      <li className="lg-sep" aria-hidden />
       <li>{line(CHAIN_COLORS[0], 2.25)}Main prerequisite line</li>
       <li>{line("var(--border-strong)", 1.5)}Required prerequisite</li>
       <li>{line("var(--border-strong)", 1.5, "6 4")}One of several options</li>

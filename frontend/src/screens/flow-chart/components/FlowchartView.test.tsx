@@ -136,6 +136,13 @@ describe("FlowchartView", () => {
     expect(within(head).getByText(/11 of those credits/, { selector: "text" })).toBeInTheDocument();
   });
 
+  it("spells out text-only prerequisites only for electives still ahead", () => {
+    const m = buildFlowModel(treeGraph, [course("CSCI 5801", "done", "Completed")]);
+    render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Technical electives,/ }));
+    expect(screen.getByRole("button", { name: /^CSCI 5801, ✓ Done$/ })).toBeInTheDocument();
+  });
+
   it("points a picked elective's prerequisite at its row and notes text-only prerequisites", () => {
     const m = buildFlowModel(treeGraph, [course("CSCI 5521", "plan", "Fall 2027"), course("CSCI 5801", "plan", "Spring 2028")]);
     const { container } = render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
@@ -144,6 +151,33 @@ describe("FlowchartView", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Technical electives,/ }));
     expect(edge().getAttribute("d")).not.toBe(closed);
     expect(screen.getByRole("button", { name: /^CSCI 5801, Spring 2028, Needs CSci 3081W or grad student/ })).toBeInTheDocument();
+  });
+
+  it("grows to fill a wide screen until the student zooms", async () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(5000);
+    try {
+      const { ref, container } = setup();
+      const svg = container.querySelector("svg.fc")!;
+      const natural = Number(svg.getAttribute("viewBox")!.split(" ")[2]);
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(natural * 1.3);
+      await import("react").then(({ act }) => act(() => ref.current!.zoomBy(1 / 1.3)));
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(natural);
+      await import("react").then(({ act }) => act(() => ref.current!.reset()));
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(natural * 1.3);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps its natural size on a narrow screen", () => {
+    const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    try {
+      const { container } = setup();
+      const svg = container.querySelector("svg.fc")!;
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo(Number(svg.getAttribute("viewBox")!.split(" ")[2]));
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("zooms the SVG and resets it", async () => {

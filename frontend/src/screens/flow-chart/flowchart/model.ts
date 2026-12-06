@@ -70,6 +70,12 @@ const RANK: Record<FlowStatus, number> = { done: 3, prog: 2, plan: 1, none: 0 };
 /** "CSCI 1133H" -> "CSCI 1133": an honors section counts as the same course on the chart. */
 export const baseCode = (code: string) => code.replace(/(\d{4}[A-Z]?)H$/, "$1");
 
+/**
+ * Within one requirement, options that share a catalog number under different subjects are
+ * cross-listings of one course (CSCI 4041 and MADR 4041), so they are drawn as one box.
+ */
+const sameCourseKey = (code: string) => baseCode(code).split(" ").pop() ?? code;
+
 /** The student's status for every course in their plan, keeping the most advanced one. */
 export function statusIndex(courses: Course[]) {
   const out = new Map<string, OptionState>();
@@ -142,7 +148,9 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowMode
     const single = slot.kind === "course" || isSinglePick(slot.constraints);
     const options = slot.options.map((code) => ({ ...stateOf(code), code }));
     const picked = options.filter((o) => o.status !== "none").sort((a, b) => RANK[b.status] - RANK[a.status]);
-    const distinct = [...new Set(slot.options.map(baseCode))];
+    const keys = new Map<string, string>();
+    for (const code of slot.options) if (!keys.has(sameCourseKey(code))) keys.set(sameCourseKey(code), baseCode(code));
+    const distinct = [...keys.values()];
 
     if (single && (picked.length > 0 || distinct.length === 1)) {
       const chosen = picked[0] ?? options.find((o) => o.code === baseCode(o.code)) ?? options[0];
@@ -156,7 +164,7 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowMode
         label: slot.label,
         status: chosen.status,
         term: chosen.term,
-        otherOptions: distinct.filter((code) => code !== baseCode(chosen.code)),
+        otherOptions: distinct.filter((code) => sameCourseKey(code) !== sameCourseKey(chosen.code)),
       });
       for (const code of slot.options) claim(code, slot.id);
       return;

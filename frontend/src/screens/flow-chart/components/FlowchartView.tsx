@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { FlowCardItem, FlowCourseItem, FlowEdge, FlowItem, FlowModel, OptionState } from "../flowchart/model";
 import { layoutFlow, assignColumns, type PlacedItem, type Size } from "../flowchart/layout";
 import { chainColors, downstreamItems, edgeKey, upstreamItems } from "../flowchart/chains";
@@ -34,10 +34,12 @@ const SMALL_H = 14;
 const ROW_H = 24;
 const MAX_ROWS = 8;
 const NOTE_LINES = 4;
-const MARGIN = 16;
+const MARGIN = 32; // room for same-column arrows that bend out left of the first column
 const SIDE = 26; // how far a same-column arrow bends out into the gap beside its column
 const MIN_SCALE = 0.3;
 const MAX_SCALE = 2;
+/** Automatic fit only enlarges a chart that is narrower than the screen, up to this much. */
+const MAX_AUTO = 1.3;
 
 interface CourseText { kind: "course"; others: string | null }
 interface Row { o: OptionState; note: string[]; full: string | null }
@@ -61,14 +63,16 @@ function textFor(item: FlowItem, open: boolean, all: boolean): ItemText {
     kind: "card",
     w: item.singlePick ? W : WIDE,
     // A trailing "Requirement" adds nothing on a requirement card; the hover text keeps the full name.
-    label: wrap(item.label.replace(/\s+requirements?$/i, ""), CHARS - 2 + extra, 3),
+    // Leave room for the chevron on the first line.
+    label: wrap(item.label.replace(/\s+requirements?$/i, ""), CHARS - 4 + extra, 3),
     // Closed cards show only the main rule; the rest appear when the card is open.
     rules: (open ? item.rules : item.rules.slice(0, 1)).flatMap((r) => wrap(r, SMALL_CHARS + extra, 2)),
     summary: item.picked.length
       ? `${item.picked.length} picked · ${item.options.length} options`
       : `${item.options.length} ${item.options.length === 1 ? "option" : "options"}`,
     rows: shown.map((o) => {
-      const full = item.notes[o.code] ?? null;
+      // Only courses still ahead need their prerequisites spelled out.
+      const full = o.status === "plan" ? item.notes[o.code] ?? null : null;
       return { o, full, note: full ? wrap(`Needs ${full}`, SMALL_CHARS + extra, NOTE_LINES) : [] };
     }),
     hidden: open ? options.length - shown.length : 0,
@@ -135,6 +139,8 @@ export const FlowchartView = forwardRef<FlowchartControls, Props>(function Flowc
   const [all, setAll] = useState<Set<string>>(() => new Set());
   const [active, setActive] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
+  // Until the student zooms, the chart grows to fill wide screens; "Reset view" turns this back on.
+  const [auto, setAuto] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const byId = useMemo(() => new Map(model.items.map((i) => [i.id, i])), [model]);
@@ -173,6 +179,22 @@ export const FlowchartView = forwardRef<FlowchartControls, Props>(function Flowc
   const width = layout.width + MARGIN * 2;
   const height = layout.height + MARGIN * 2;
 
+  /** Scale that fills the available width, never below 1 (narrow screens scroll instead). */
+  const autoScale = () => {
+    const w = scrollRef.current?.clientWidth ?? 0;
+    return w ? Math.max(1, Math.min(MAX_AUTO, w / width)) : 1;
+  };
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!auto || !el) return;
+    setScale(autoScale());
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setScale(autoScale()));
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, width]);
+
   useImperativeHandle(ref, () => {
     const zoomTo = (nextScale: number) => {
       const el = scrollRef.current;
@@ -185,15 +207,20 @@ export const FlowchartView = forwardRef<FlowchartControls, Props>(function Flowc
       requestAnimationFrame(() => el.scrollTo?.({ left: cx * s - el.clientWidth / 2, top: cy * s - el.clientHeight / 2 }));
     };
     return {
-      zoomBy: (f) => zoomTo(scale * f),
+      zoomBy: (f) => {
+        setAuto(false);
+        zoomTo(scale * f);
+      },
       fit: () => {
         const el = scrollRef.current;
         if (!el || !el.clientWidth) return;
+        setAuto(false);
         setScale(Math.min(1, Math.max(MIN_SCALE, Math.min(el.clientWidth / width, el.clientHeight / height))));
         requestAnimationFrame(() => el.scrollTo?.({ left: 0, top: 0 }));
       },
       reset: () => {
-        setScale(1);
+        setAuto(true);
+        setScale(autoScale());
         requestAnimationFrame(() => scrollRef.current?.scrollTo?.({ left: 0, top: 0 }));
       },
     };

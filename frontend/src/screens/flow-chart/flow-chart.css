@@ -223,7 +223,8 @@
 /* prerequisite flowchart */
 .fc-scroll {
   position: relative;
-  height: clamp(420px, calc(100dvh - 320px), 720px);
+  /* As tall as the chart, up to most of the screen; taller charts scroll. */
+  max-height: clamp(420px, calc(100dvh - 260px), 820px);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -355,15 +356,11 @@
     transition: none;
   }
 }
-.legend .lg-sep {
-  flex-basis: 100%;
-  height: 0;
-}
 .legend svg.wide {
   width: 28px;
 }
 @media (max-width: 767px) {
   .fc-scroll {
-    height: 460px;
+    max-height: 460px;
   }
 }
