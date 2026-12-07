@@ -11,10 +11,12 @@ interface ComboboxProps {
   placeholder?: string;
   className?: string;
   error?: string;
+  /** Shown when nothing matches the typed text. */
+  noMatchText?: string;
 }
 
-/** Free-text input with a filtered suggestion list. Typed text is kept even without a match. */
-export function Combobox({ label, value, onChange, options, placeholder, className, error }: ComboboxProps) {
+/** Free-text input with a filtered suggestion list. Typed text is kept even without a match; callers decide whether to accept it. */
+export function Combobox({ label, value, onChange, options, placeholder, className, error, noMatchText = "No matches. Your entry is kept." }: ComboboxProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -89,7 +91,7 @@ export function Combobox({ label, value, onChange, options, placeholder, classNa
                 </li>
               ))
             ) : (
-              <li className="none">No matches. Your entry is kept.</li>
+              <li className="none">{noMatchText}</li>
             )}
           </ul>
         )}
