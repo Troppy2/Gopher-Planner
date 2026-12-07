@@ -54,3 +54,30 @@ it("lets users retry a failed major list", async () => {
   await userEvent.click(screen.getByRole("option", { name: "Synthetic Beta B.S." }));
   await waitFor(() => expect(screen.queryByText("Saving…")).not.toBeInTheDocument(), { timeout: 3000 });
 });
+
+it("saves only a major chosen from the list, not half-typed text", async () => {
+  const puts: unknown[] = [];
+  let profile = { name: "Synthetic Student", major: "Synthetic Alpha B.S.", standing: "Freshman", careerGoals: "", creditLoad: 15, graduationTarget: "Spring 2030", onboarded: true };
+  server.use(
+    http.get(api("/profile"), () => HttpResponse.json(profile)),
+    http.put(api("/profile"), async ({ request }) => { const body = await request.json() as object; puts.push(body); profile = { ...profile, ...body }; return HttpResponse.json(profile); }),
+    http.get(api("/options"), () => HttpResponse.json(options(["Synthetic Alpha B.S.", "Synthetic Beta B.S."]))),
+    http.get(api("/coursework"), () => HttpResponse.json({ courses: [], skipped: false })),
+  );
+  renderWithProviders(<SettingsScreen />);
+  const major = await screen.findByRole("combobox", { name: "Major or degree program" });
+  await userEvent.clear(major);
+  await userEvent.type(major, "Synthetic Beta B.");
+  await userEvent.tab();
+  expect(await screen.findByText("Choose a major from the list.")).toBeVisible();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(puts).toEqual([]);
+  expect(screen.queryByText(/Check your connection/)).not.toBeInTheDocument();
+
+  await userEvent.clear(major);
+  await userEvent.type(major, "Synthetic Beta");
+  await userEvent.click(await screen.findByRole("option", { name: "Synthetic Beta B.S." }));
+  await waitFor(() => expect(profile.major).toBe("Synthetic Beta B.S."), { timeout: 3000 });
+  expect(puts.every((p) => (p as { major: string }).major !== "Synthetic Beta B.")).toBe(true);
+  expect(screen.queryByText("Choose a major from the list.")).not.toBeInTheDocument();
+}, 15000);

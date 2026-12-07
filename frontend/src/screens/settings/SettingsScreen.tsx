@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { getOptions, getProfile, updateProfile } from "@/api/endpoints";
+import { ApiError } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import type { Options, Profile } from "@/api/types";
 import { Button, Callout, Combobox, EmptyState, SaveToast, Select, Stepper, TextField } from "@/ui";
@@ -61,6 +62,9 @@ function SettingsForm({ profile, options }: { profile: Profile; options?: Option
   const [saved, setSaved] = useState<Form>(pick(profile));
   const [form, setForm] = useState<Form>(pick(profile));
   const [nameError, setNameError] = useState("");
+  // The major field keeps what the student types; only a major from the list (or the saved one) reaches the form and autosave.
+  const [majorText, setMajorText] = useState(profile.major);
+  const [majorFocused, setMajorFocused] = useState(false);
   const [tipsReset, setTipsReset] = useState(false);
   const nameRef = useRef<HTMLDivElement>(null);
 
@@ -113,8 +117,14 @@ function SettingsForm({ profile, options }: { profile: Profile; options?: Option
     save: () => save.mutate({ ...form, name: form.name.trim() }),
     failed: save.isError,
   });
+  const onMajorText = (text: string) => {
+    setMajorText(text);
+    if (options?.majors.includes(text) || text === saved.major) set({ major: text });
+  };
+  const majorError = !majorFocused && majorText !== form.major ? "Choose a major from the list." : "";
   const onDiscard = () => {
     setForm(saved);
+    setMajorText(saved.major);
     setNameError("");
     save.reset();
   };
@@ -146,13 +156,22 @@ function SettingsForm({ profile, options }: { profile: Profile; options?: Option
         <section className="sec surf" aria-labelledby="s-goals">
           <h2 id="s-goals">Academic goals</h2>
           <div className="sgrid">
-            <Combobox
-              label="Major or degree program"
-              value={form.major}
-              onChange={(major) => set({ major })}
-              options={options?.majors ?? [form.major]}
-              placeholder="Start typing, for example Computer Science"
-            />
+            <div
+              onFocus={() => setMajorFocused(true)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setMajorFocused(false);
+              }}
+            >
+              <Combobox
+                label="Major or degree program"
+                value={majorText}
+                onChange={onMajorText}
+                options={options?.majors ?? [form.major]}
+                placeholder="Start typing, for example Computer Science"
+                error={majorError}
+                noMatchText="No matches. Choose a major from the list."
+              />
+            </div>
             <div className="span2">
               <UnverifiedMajorNote options={options} major={form.major} />
             </div>
@@ -216,7 +235,11 @@ function SettingsForm({ profile, options }: { profile: Profile; options?: Option
       {state === "error" && (
         <div className="savebar" role="alert">
           <span className="msg">
-            <b>Couldn't save your profile. Check your connection and try again.</b>
+            <b>
+              {save.error instanceof ApiError && save.error.code === "validation"
+                ? "Couldn't save your profile. One of your choices isn't accepted. Pick it again from the list."
+                : "Couldn't save your profile. Check your connection and try again."}
+            </b>
           </span>
           <Button variant="ghost" size="sm" onClick={onDiscard}>
             Undo changes
