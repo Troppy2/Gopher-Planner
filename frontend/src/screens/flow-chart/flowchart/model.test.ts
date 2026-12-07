@@ -1,6 +1,6 @@
-import type { RequirementConstraint } from "@/api/types";
+import type { ProgramGraph, RequirementConstraint, RequirementSlot } from "@/api/types";
 import { describe, expect, it } from "vitest";
-import { baseCode, buildFlowModel, conditionText, isSinglePick, ruleDetails, ruleLines } from "./model";
+import { baseCode, buildFlowModel, chooseRoutes, conditionText, isSinglePick, ruleDetails, ruleLines } from "./model";
 import type { FlowCardItem, FlowCourseItem } from "./model";
 import { course, graph, treeGraph } from "./fixtures";
 
@@ -181,5 +181,48 @@ describe("buildFlowModel with prerequisite trees", () => {
   it("reads condition text without the catalog prefix", () => {
     expect(conditionText({ type: "condition", text: "Registration requires: X" })).toBe("X");
     expect(conditionText(null)).toBeNull();
+  });
+});
+
+describe("routes", () => {
+  // CS BA "Linear Algebra": CSCI 2033 or MATH 2142 (preferred), or one of MATH 2243/2373 plus MATH 4242.
+  const step = (route: number, preferred = false) => ({ group: "la", route, preferred });
+  const la = (id: string, options: string[], route: number, preferred = false): RequirementSlot => ({
+    id, groupId: "core", groupLabel: "Core", category: "Major core", label: "Linear Algebra", kind: options.length === 1 ? "course" : "choice",
+    options, constraints: options.length === 1 ? [] : [{ type: "count", minCourses: 1, maxCourses: 1 }], routes: [step(route, preferred)],
+  });
+  const slots = [
+    la("la-1", ["CSCI 2033", "MATH 2142"], 0, true),
+    la("la-3a", ["MATH 2243", "MATH 2373"], 1),
+    la("la-3b", ["MATH 4242"], 1),
+    { ...graph.requirements[5] },
+  ];
+  const ids = (kept: RequirementSlot[]) => kept.map((s) => s.id);
+
+  it("keeps the preferred route when the student has started none", () => {
+    expect(ids(chooseRoutes(slots, () => false))).toEqual(["la-1", "arch"]);
+  });
+
+  it("keeps the route the student is on", () => {
+    expect(ids(chooseRoutes(slots, (c) => c === "MATH 2243"))).toEqual(["la-3a", "la-3b", "arch"]);
+  });
+
+  it("keeps a nested route only when its outer route is kept", () => {
+    const outer = { group: "outer", route: 1, preferred: false };
+    const nested: RequirementSlot[] = [
+      { ...slots[0], id: "a", routes: [{ group: "outer", route: 0, preferred: true }] },
+      { ...slots[1], id: "b1", routes: [outer, { group: "inner", route: 0, preferred: true }] },
+      { ...slots[2], id: "b2", routes: [outer, { group: "inner", route: 1, preferred: false }] },
+    ];
+    expect(ids(chooseRoutes(nested, () => false))).toEqual(["a"]);
+    expect(ids(chooseRoutes(nested, (c) => c === "MATH 4242"))).toEqual(["b2"]);
+  });
+
+  it("draws the student's route on the chart, with the others named", () => {
+    const g: ProgramGraph = { ...graph, requirements: slots.map((s, i) => i < 3 ? { ...s, alternatives: { requirement: "Linear Algebra", shown: `Route ${s.routes![0].route}`, others: ["Other"] } } : s) };
+    const items = byId(buildFlowModel(g, [course("MATH 2243", "prog", "Fall 2026")], "Fall 2026").items);
+    expect([...items.keys()]).toEqual(["la-3a", "la-3b", "arch"]);
+    expect(items.get("la-3a")).toMatchObject({ kind: "course", code: "MATH 2243", status: "prog" });
+    expect(items.has("la-1")).toBe(false);
   });
 });

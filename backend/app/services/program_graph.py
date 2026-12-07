@@ -188,6 +188,11 @@ def requirement_slots(program):
     the others are named in ``alternatives``, so the chart never guesses which route a
     student took. Totals placed beside structural rules in an ``all`` summarize their
     siblings and are not repeated as slots. Review notes are not slots.
+
+    Every route of an ``any`` is listed. Each slot under a route carries ``routes``: the path of
+    ``{"group", "route", "preferred"}`` choices that lead to it, outermost first, so the chart
+    can draw the route the student is actually on and drop the others. ``alternatives`` names
+    the routes of the innermost choice for the hover text.
     """
     sets = program["courseSets"]
     slots = []
@@ -203,15 +208,17 @@ def requirement_slots(program):
     def described(rule):
         return {**_constraint(rule), **constraint_summary(rule, set_codes([rule]))}
 
-    def add(rule, group, label, kind, options, constraints, alternatives):
+    def add(rule, group, label, kind, options, constraints, alternatives, path):
         slot = {"id": rule["id"], "groupId": group["id"], "groupLabel": group["label"],
                 "category": group.get("category"), "label": label, "kind": kind,
                 "options": options, "constraints": constraints}
         if alternatives:
             slot["alternatives"] = alternatives
+        if path:
+            slot["routes"] = list(path)
         slots.append(slot)
 
-    def walk(rule, group, label, alternatives, own_label=True):
+    def walk(rule, group, label, alternatives, own_label=True, path=()):
         children = [child for child in rule.get("children", []) if child["type"] != "review"]
         set_like = rule["type"] == "course" or _is_set_rule(rule) or (
             rule["type"] in ("all", "any") and children
@@ -220,27 +227,30 @@ def requirement_slots(program):
         if own_label or set_like:
             label = rule.get("label") or label
         if rule["type"] == "course":
-            add(rule, group, rule.get("label"), "course", [rule["code"]], [], alternatives)
+            add(rule, group, rule.get("label"), "course", [rule["code"]], [], alternatives, path)
         elif _is_set_rule(rule):
-            add(rule, group, label, "choice", set_codes([rule]), [described(rule)], alternatives)
+            add(rule, group, label, "choice", set_codes([rule]), [described(rule)], alternatives, path)
         elif not set_like and rule["type"] == "any" and len(children) > 1:
             chosen = _preferred(children)
-            others = [_route_name(child) for child in children if child is not chosen]
-            walk(chosen, group, label, {"requirement": label, "shown": _route_name(chosen), "others": others},
-                 own_label=False)
+            names = [_route_name(child) for child in children]
+            for index, child in enumerate(children):
+                others = [name for other, name in zip(children, names) if other is not child]
+                step = {"group": rule["id"], "route": index, "preferred": child is chosen}
+                walk(child, group, label, {"requirement": label, "shown": names[index], "others": others},
+                     own_label=False, path=(*path, step))
         elif set_like and all(_is_set_rule(child) for child in children):
             add(rule, group, label, "choice", set_codes(children), [described(child) for child in children],
-                alternatives)
+                alternatives, path)
         elif set_like and len(children) == 1:
-            add(children[0], group, label, "course", [children[0]["code"]], [], alternatives)
+            add(children[0], group, label, "course", [children[0]["code"]], [], alternatives, path)
         elif set_like:
             codes = [child["code"] for child in children]
             add(rule, group, label, "choice", codes, [{"type": "count", "minCourses": 1, "maxCourses": 1}],
-                alternatives)
+                alternatives, path)
         else:
             structural = [child for child in children if not _is_set_rule(child)]
             for child in structural or children:
-                walk(child, group, label, alternatives)
+                walk(child, group, label, alternatives, path=path)
 
     for group in program["groups"]:
         walk(group["rule"], group, group["label"], None)
