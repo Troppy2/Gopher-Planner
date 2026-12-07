@@ -680,6 +680,12 @@
     "TH 5182W"
    ],
    "sourceRef": "program"
+  },
+  "set-r-388979-elsewhere": {
+   "codes": [
+    "AFRO 4991W"
+   ],
+   "sourceRef": "program"
   }
  },
  "courseMetadata": {
@@ -2175,12 +2181,41 @@
    "category": "Major core",
    "sourceRef": "program",
    "rule": {
-    "id": "r-388979",
-    "type": "count",
-    "courseSet": "set-388979",
-    "maxCourses": 1,
+    "id": "r-388979-or",
+    "type": "any",
     "sourceRef": "program",
-    "label": "Upper Division Writing Intensive within the major"
+    "label": "Upper Division Writing Intensive within the major",
+    "children": [
+     {
+      "id": "r-388979",
+      "type": "count",
+      "courseSet": "set-388979",
+      "maxCourses": 1,
+      "sourceRef": "program",
+      "minCourses": 1
+     },
+     {
+      "id": "r-388979-elsewhere-route",
+      "type": "all",
+      "allowReuse": true,
+      "sourceRef": "program",
+      "children": [
+       {
+        "id": "r-388979-elsewhere-taken",
+        "type": "count",
+        "courseSet": "set-r-388979-elsewhere",
+        "minCourses": 1,
+        "sourceRef": "program"
+       },
+       {
+        "id": "r-388979-elsewhere",
+        "type": "review",
+        "sourceRef": "program",
+        "message": "An upper division writing intensive course you take for another requirement of this major (AFRO 4991W) may also satisfy this. Verify this requirement with your advisor or APAS."
+       }
+      ]
+     }
+    ]
    },
    "overlay": true
   },

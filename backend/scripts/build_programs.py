@@ -28,6 +28,7 @@ COURSE_LIST_CONDITIONS = {"minimumCredits", "completeVariableCoursesAndVariableC
 MAX_COMBINATIONS = 20
 WRITING_INTENSIVE = re.compile(r"\bwriting[\s-]+intensive\b", re.I)
 # The official wordings that let a writing intensive course also count toward the major's other requirements.
+REQUIRED_ONE = re.compile(r"\brequired\s+to\s+take\s+one\s+upper[\s-]+division\s+writing[\s-]+intensive\b", re.I)
 ALSO_COUNTS = re.compile(r"\bmay\s+also\s+(?:fulfill|satisfy)\s+other\b|\bsatisfied\s+within\s+the\s+core\s+major\s+requirements\b", re.I)
 REVIEW_SUFFIX = "Verify this requirement with your advisor or APAS."
 
@@ -414,6 +415,70 @@ def overlays_other_requirements(name, section):
     return any(ALSO_COUNTS.search(plain(rule.get("description") or "")) for rule in section.get("rules") or [])
 
 
+def _upper_writing(code):
+    digits = "".join(ch for ch in code.split(" ")[-1] if ch.isdigit())
+    return code.endswith("W") and bool(digits) and int(digits) >= 3000
+
+
+def flatten(node, found):
+    found.append(node)
+    for child in node.get("children", []):
+        flatten(child, found)
+    return found
+
+
+def require_one_writing_course(program, group_ids, builder, *, review_gaps=True):
+    """The official record lists writing intensive options as "0 - 1 course(s)" because the course may already
+    come from the core, while its text says "Students are required to take one upper division writing intensive
+    course". Give such a list a lower bound of one. When another requirement of the major names an upper division
+    writing intensive course that the list leaves out, that course may satisfy it too, so add a review branch
+    naming it rather than reporting the requirement short."""
+    def listed(node, found):
+        if node["type"] == "course":
+            found.add(node["code"])
+        if node["type"] in {"credits", "count"}:
+            found.update(program["courseSets"][node["courseSet"]]["codes"])
+        for child in node.get("children", []):
+            listed(child, found)
+        return found
+
+    def named(node, found):
+        if node["type"] == "course" and _upper_writing(node["code"]):
+            found.add(node["code"])
+        for child in node.get("children", []):
+            named(child, found)
+        return found
+
+    for group in program["groups"]:
+        if group["id"] not in group_ids:
+            continue
+        rule = group["rule"]
+        nodes = []
+        flatten(rule, nodes)
+        if not any(node.get("minCourses") or node["type"] in {"course", "credits"} for node in nodes):
+            for node in nodes:  # the list itself, or the list beside an unresolved-options review
+                if node["type"] == "count" and node.get("maxCourses", 1) >= 1:
+                    node["minCourses"] = 1
+        elsewhere = set()
+        for other in program["groups"]:
+            if other is not group:
+                named(other["rule"], elsewhere)
+        missing = sorted(elsewhere - listed(rule, set()))
+        if missing and review_gaps:
+            # Taking one of these courses makes the requirement "needs review"; taking none still leaves it short.
+            label = rule.pop("label", group["label"])
+            elsewhere_set = builder.add_set(f"set-{rule['id']}-elsewhere", missing)
+            taken = {"id": builder.uid(f"{rule['id']}-elsewhere-taken"), "type": "count", "courseSet": elsewhere_set,
+                     "minCourses": 1, "sourceRef": "program"}
+            review = builder.review(f"{rule['id']}-elsewhere", (
+                f"An upper division writing intensive course you take for another requirement of this major "
+                f"({', '.join(missing)}) may also satisfy this."))
+            other_route = {"id": builder.uid(f"{rule['id']}-elsewhere-route"), "type": "all", "allowReuse": True,
+                           "sourceRef": "program", "children": [taken, review]}
+            group["rule"] = {"id": builder.uid(f"{rule['id']}-or"), "type": "any", "sourceRef": "program",
+                             "label": label, "children": [rule, other_route]}
+
+
 def category(name):
     lowered = name.lower()
     if any(word in lowered for word in ("math", "statistic", "calculus")):
@@ -446,7 +511,7 @@ def build_program(record, courses, *, overlay=None, enforced=None, reviewed=None
     if not total:
         raise ProgramSkipped("The official record states no degree credit total")
     builder = Builder(record, courses, enforced=enforced, reviewed=reviewed, reviewed_sources=reviewed_sources)
-    groups, sub_plans = [], []
+    groups, sub_plans, writing_one = [], [], set()
     for section in (record["requirements"] or {}).get("requisitesSimple") or []:
         name = plain(section.get("name") or "") or "Program requirements"
         if section.get("requirementLevel") == "programSubPlanRequirements":
@@ -465,6 +530,8 @@ def build_program(record, courses, *, overlay=None, enforced=None, reviewed=None
                  "sourceRef": "program", "rule": rule}
         if overlays_other_requirements(name, section):
             group["overlay"] = True
+            if any(REQUIRED_ONE.search(plain(item.get("description") or "")) for item in section.get("rules") or []):
+                writing_one.add(group["id"])
         groups.append(group)
     level_labels = {"programRequirements": "Additional program requirements",
                     "programAdmissionRequirements": "Program admission requirements"}
@@ -492,6 +559,8 @@ def build_program(record, courses, *, overlay=None, enforced=None, reviewed=None
     }
     if overlay:
         apply_overlay(program, overlay, builder)
+    # A hand-reviewed overlay already decided which courses count, so only machine-mapped majors get review branches.
+    require_one_writing_course(program, writing_one, builder, review_gaps=not overlay)
     used_sets = set()
 
     def sets_in(node):

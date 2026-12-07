@@ -511,7 +511,8 @@
       "type": "count",
       "courseSet": "set-417426",
       "maxCourses": 1,
-      "sourceRef": "program"
+      "sourceRef": "program",
+      "minCourses": 1
      },
      {
       "id": "r-417426-unresolved",

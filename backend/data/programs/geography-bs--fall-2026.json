@@ -485,6 +485,14 @@
     "URBS 3955W"
    ],
    "sourceRef": "program"
+  },
+  "set-r-396526-elsewhere": {
+   "codes": [
+    "ANTH 3145W",
+    "SOC 3451W",
+    "WRIT 3152W"
+   ],
+   "sourceRef": "program"
   }
  },
  "courseMetadata": {
@@ -2077,12 +2085,41 @@
    "category": "Major core",
    "sourceRef": "program",
    "rule": {
-    "id": "r-396526",
-    "type": "count",
-    "courseSet": "set-396526",
-    "maxCourses": 1,
+    "id": "r-396526-or",
+    "type": "any",
     "sourceRef": "program",
-    "label": "Upper Division Writing Intensive within the major"
+    "label": "Upper Division Writing Intensive within the major",
+    "children": [
+     {
+      "id": "r-396526",
+      "type": "count",
+      "courseSet": "set-396526",
+      "maxCourses": 1,
+      "sourceRef": "program",
+      "minCourses": 1
+     },
+     {
+      "id": "r-396526-elsewhere-route",
+      "type": "all",
+      "allowReuse": true,
+      "sourceRef": "program",
+      "children": [
+       {
+        "id": "r-396526-elsewhere-taken",
+        "type": "count",
+        "courseSet": "set-r-396526-elsewhere",
+        "minCourses": 1,
+        "sourceRef": "program"
+       },
+       {
+        "id": "r-396526-elsewhere",
+        "type": "review",
+        "sourceRef": "program",
+        "message": "An upper division writing intensive course you take for another requirement of this major (ANTH 3145W, SOC 3451W, WRIT 3152W) may also satisfy this. Verify this requirement with your advisor or APAS."
+       }
+      ]
+     }
+    ]
    },
    "overlay": true
   },

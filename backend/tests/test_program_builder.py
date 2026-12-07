@@ -284,3 +284,127 @@ def test_overlay_flag_survives_an_overlay_file_that_replaces_the_groups_rule():
     program = build(record, overlay={"replaceRules": {"r-wi": replacement}})
     wi = next(group for group in program["groups"] if group["label"].startswith("Upper"))
     assert wi["overlay"] is True and wi["rule"] == replacement
+
+
+# Part B: the official record lists the writing intensive options as "0 - 1 course(s)" because the course may
+# already come from the core; the prose still requires one. Sourced by "required to take one ... writing intensive".
+
+def udwi_rule(identity, codes, **bounds):
+    rule = courses_rule(identity, [("and", [code]) for code in codes], **bounds)
+    rule["description"] = ALSO
+    return rule
+
+
+def udwi_section(rule, name="Upper Division Writing Intensive within the major"):
+    return {"id": "wi", "name": name, "requirementLevel": "programRequirements", "rules": [rule]}
+
+
+def wi_group(program):
+    return next(group for group in program["groups"] if group["label"].startswith("Upper"))
+
+
+@pytest.mark.parametrize("bounds", [{"minCourses": 0, "maxCourses": 1}, {"maxCourses": 1}])
+def test_an_optional_looking_writing_list_becomes_at_least_one_course_when_the_text_requires_one(bounds):
+    from app.schemas.programs import validate_program
+
+    program = build(native([], sections=[section("core", "Core"), udwi_section(udwi_rule("wi", ["3", "4"], **bounds))]))
+    rule = wi_group(program)["rule"]
+    assert (rule["type"], rule["minCourses"], rule["maxCourses"]) == ("count", 1, 1)
+    validate_program(program)
+
+
+def test_without_the_required_one_sentence_the_upper_bound_is_left_alone():
+    rule = udwi_rule("wi", ["3", "4"], minCourses=0, maxCourses=1)
+    rule["description"] = "<p>Some of these courses may also fulfill other major requirements.</p>"
+    group = wi_group(build(native([], sections=[udwi_section(rule)])))
+    assert group["overlay"] is True and "minCourses" not in group["rule"]
+
+
+def test_the_required_one_sentence_alone_does_not_make_an_overlay_or_a_bound():
+    rule = udwi_rule("wi", ["3", "4"], minCourses=0, maxCourses=1)
+    rule["description"] = "<p>Students are required to take one upper division writing intensive course within the major.</p>"
+    group = wi_group(build(native([], sections=[udwi_section(rule)])))
+    assert "overlay" not in group and "minCourses" not in group["rule"]
+
+
+def test_an_existing_lower_bound_is_kept():
+    group = wi_group(build(native([], sections=[udwi_section(udwi_rule("wi", ["2", "3", "4"], minCourses=2, maxCourses=2))])))
+    assert group["rule"]["type"] == "all"
+    assert [(node.get("minCourses"), node.get("maxCourses")) for node in group["rule"]["children"]] == [(2, None), (None, 2)]
+
+
+WI_COURSES = {
+    gid: {**COURSES["1"], "course_group_id": gid, "revision_id": f"{gid}-2026-09-08", "code": code, "title": f"Title {code}",
+          "credits_min": "3", "credits_max": "3", "prerequisite_text": "",
+          "source_url": f"https://umtc.catalog.prod.coursedog.com/courses/{gid}"}
+    for gid, code in [("w1", "TEST 3101W"), ("w2", "TEST 3102W"), ("w3", "TEST 1103W")]
+}
+
+
+def build_with_writing(core_codes):
+    from scripts.build_programs import build_program
+    sections = [{"id": "core", "name": "Core", "requirementLevel": "programRequirements",
+                 "rules": [courses_rule("core", [("and", [gid]) for gid in core_codes], minCourses=len(core_codes))]},
+                udwi_section(udwi_rule("wi", ["w2", "4"], minCourses=0, maxCourses=1))]
+    return build_program(native([], sections=sections), {**COURSES, **WI_COURSES})
+
+
+def test_upper_division_writing_courses_required_elsewhere_but_missing_from_the_list_become_a_review_branch():
+    from app.schemas.programs import validate_program
+
+    program = build_with_writing(["w1", "w3", "1"])
+    rule = wi_group(program)["rule"]
+    assert rule["type"] == "any" and rule["label"] == "Rule wi"  # the list's own label moves to the outer rule
+    listed, route = rule["children"]
+    assert "label" not in listed
+    assert (listed["type"], listed["minCourses"]) == ("count", 1)
+    taken, review = route["children"]
+    assert route["type"] == "all" and (taken["type"], taken["minCourses"]) == ("count", 1)
+    assert program["courseSets"][taken["courseSet"]]["codes"] == ["TEST 3101W"]
+    assert review["type"] == "review" and "TEST 3101W" in review["message"]
+    assert review["message"].count("Verify this requirement") == 1
+    assert "TEST 1103W" not in review["message"] and "TEST 1001" not in review["message"]
+    validate_program(program)
+
+
+def test_no_review_branch_when_every_upper_division_writing_course_elsewhere_is_already_listed():
+    rule = wi_group(build_with_writing(["w2", "w3"]))["rule"]
+    assert rule["type"] == "count" and rule["minCourses"] == 1
+
+
+def test_built_writing_rules_evaluate_short_met_and_review_as_intended():
+    from app.services.requirements import evaluate_program
+
+    def status(program, *codes):
+        program = {**program, "groups": [{**group, "gradePolicy": {"minGrade": "C-", "allowS": False, "sourceRef": "program"}}
+                                         for group in program["groups"]]}  # isolate the rule shape from missing grade policies
+        courses = [{"code": code, "credits": 3, "status": "done", "grade": "A", "term": "Fall 2025"} for code in codes]
+        rows = evaluate_program(program, courses)["requirementProgress"]
+        return next(row for row in rows if row["id"] == wi_group(program)["id"])["completedStatus"]
+
+    plain = build_with_writing(["w2"])
+    assert status(plain) == "unsatisfied"                       # was "satisfied" before: no lower bound
+    assert status(plain, "TEST 3102W") == "satisfied"           # the listed course also counts for Core
+    gap = build_with_writing(["w1"])
+    assert status(gap) == "unsatisfied"                         # no writing course at all: still short
+    assert status(gap, "TEST 3101W") == "needs_review"          # core W course not on the list: never a false Short
+    assert status(gap, "TEST 3102W") == "satisfied"             # a listed course settles it
+
+
+def test_hand_reviewed_overlays_get_the_lower_bound_but_no_machine_review_branch():
+    from scripts.build_programs import build_program
+    sections = [{"id": "core", "name": "Core", "requirementLevel": "programRequirements",
+                 "rules": [courses_rule("core", [("and", ["w1"])], minCourses=1)]},
+                udwi_section(udwi_rule("wi", ["w2", "4"], minCourses=0, maxCourses=1))]
+    program = build_program(native([], sections=sections), {**COURSES, **WI_COURSES}, overlay={"sourceNote": "Reviewed."})
+    rule = wi_group(program)["rule"]
+    assert (rule["type"], rule["minCourses"]) == ("count", 1)
+
+
+def test_a_list_beside_an_unresolved_options_review_also_gets_the_lower_bound():
+    rule = udwi_rule("wi", ["3", "4"], maxCourses=1)
+    rule["value"]["values"].append({"logic": "and", "value": ["no-such-course"]})
+    group = wi_group(build(native([], sections=[udwi_section(rule)])))
+    assert group["rule"]["type"] == "any"
+    count, unresolved = group["rule"]["children"]
+    assert (count["type"], count["minCourses"], unresolved["type"]) == ("count", 1, "review")

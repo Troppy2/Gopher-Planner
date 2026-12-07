@@ -2,6 +2,7 @@
 each file is traced back to the official snapshot it was mapped from."""
 import csv
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -200,3 +201,68 @@ def test_generated_plans_no_longer_report_the_writing_intensive_requirement_shor
     for group in program["groups"]:
         if group.get("overlay"):
             assert progress[group["id"]]["projectedStatus"] in {"satisfied", "needs_review"}, group["label"]
+
+
+def writing_group(program):
+    return next(group for group in program["groups"] if re.search(r"writing[\s-]+intensive", group["label"], re.I))
+
+
+def writing_status(program, *codes, status="done"):
+    from app.services.requirements import evaluate_program
+
+    courses = [{"code": code, "credits": 4.0, "status": status, "grade": "A" if status == "done" else None,
+                "term": "Fall 2025"} for code in codes]
+    row = next(row for row in evaluate_program(program, courses)["requirementProgress"] if row["id"] == writing_group(program)["id"])
+    return row["completedStatus"] if status == "done" else row["projectedStatus"]
+
+
+def test_every_writing_requirement_the_official_text_requires_has_a_lower_bound(shipped):
+    """Regression: 116 majors stored the list as "at most 1 course", so the requirement read as met with no
+    writing course at all. Only Art B.F.A. (no such text) and the individually designed major (free text) remain."""
+    from scripts.build_programs import flatten
+
+    unbounded = []
+    for program in shipped:
+        for group in program["groups"]:
+            if not re.search(r"writing[\s-]+intensive", group["label"], re.I):
+                continue
+            nodes = flatten(group["rule"], [])
+            if not any(node.get("minCourses") or node["type"] in {"course", "credits"} for node in nodes):
+                unbounded.append(program["id"])
+    assert sorted(unbounded) == ["art-bfa", "individually-designed-interdepartmental-ba"]
+
+
+@pytest.mark.parametrize("name", ["computer-science-ba", "computer-science-bs", "statistical-science-bs"])
+def test_a_student_with_no_writing_intensive_course_is_short(shipped, name):
+    """Issue reproduction: only CSCI 1133 and MATH 1271. CS B.A. used to report the requirement satisfied."""
+    program = next(item for item in shipped if item["id"] == name)
+    assert writing_status(program, "CSCI 1133", "MATH 1271") == "unsatisfied"
+    assert writing_status(program) == "unsatisfied"
+
+
+@pytest.mark.parametrize("name,code", [("computer-science-ba", "CSCI 3081W"),    # also the Capstone
+                                       ("computer-science-ba", "CSCI 4511W"),    # also a major elective
+                                       ("computer-science-bs", "CSCI 3081W"),
+                                       ("statistical-science-bs", "STAT 4893W")])  # also the Capstone
+def test_a_listed_writing_course_counts_even_when_another_requirement_uses_it(shipped, name, code):
+    program = next(item for item in shipped if item["id"] == name)
+    for status in ("done", "plan"):
+        assert writing_status(program, code, status=status) in {"satisfied", "needs_review"}, (name, code, status)
+
+
+def test_a_writing_course_from_elsewhere_in_the_major_is_review_not_short(shipped):
+    """CS B.A. lists MATH 3283W in another requirement but not in its writing list: whether it counts is for APAS."""
+    program = next(item for item in shipped if item["id"] == "computer-science-ba")
+    assert writing_status(program, "MATH 3283W") == "needs_review"
+    assert "MATH 3283W" in json.dumps(writing_group(program)["rule"])
+
+
+def test_only_machine_mapped_majors_get_review_branches_for_writing_courses_elsewhere(shipped):
+    with_branch = sorted(program["id"] for program in shipped
+                         if writing_group_or_none(program) and "-elsewhere" in json.dumps(writing_group_or_none(program)["rule"]))
+    assert with_branch == ["african-american-and-african-studies-ba", "anthropology-bs", "computer-science-ba", "english-ba",
+                           "environmental-geosciences-ba", "geoengineering-bgeoe", "geography-bs"]
+
+
+def writing_group_or_none(program):
+    return next((group for group in program["groups"] if re.search(r"writing[\s-]+intensive", group["label"], re.I)), None)

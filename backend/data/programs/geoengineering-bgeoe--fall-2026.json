@@ -570,6 +570,12 @@
     "ESCI 4971W"
    ],
    "sourceRef": "program"
+  },
+  "set-r-yIuGH1OY-elsewhere": {
+   "codes": [
+    "CEGE 4101W"
+   ],
+   "sourceRef": "program"
   }
  },
  "courseMetadata": {
@@ -3162,27 +3168,55 @@
    "category": "Major core",
    "sourceRef": "program",
    "rule": {
-    "id": "r-yIuGH1OY",
-    "type": "all",
-    "allowReuse": true,
+    "id": "r-yIuGH1OY-or",
+    "type": "any",
     "sourceRef": "program",
+    "label": "Upper Division Writing Intensive within the major",
     "children": [
      {
-      "id": "r-yIuGH1OY-credits",
-      "type": "credits",
-      "courseSet": "set-yIuGH1OY",
-      "minCredits": 4,
-      "sourceRef": "program"
+      "id": "r-yIuGH1OY",
+      "type": "all",
+      "allowReuse": true,
+      "sourceRef": "program",
+      "children": [
+       {
+        "id": "r-yIuGH1OY-credits",
+        "type": "credits",
+        "courseSet": "set-yIuGH1OY",
+        "minCredits": 4,
+        "sourceRef": "program"
+       },
+       {
+        "id": "r-yIuGH1OY-max",
+        "type": "count",
+        "courseSet": "set-yIuGH1OY",
+        "maxCourses": 1,
+        "sourceRef": "program"
+       }
+      ]
      },
      {
-      "id": "r-yIuGH1OY-max",
-      "type": "count",
-      "courseSet": "set-yIuGH1OY",
-      "maxCourses": 1,
-      "sourceRef": "program"
+      "id": "r-yIuGH1OY-elsewhere-route",
+      "type": "all",
+      "allowReuse": true,
+      "sourceRef": "program",
+      "children": [
+       {
+        "id": "r-yIuGH1OY-elsewhere-taken",
+        "type": "count",
+        "courseSet": "set-r-yIuGH1OY-elsewhere",
+        "minCourses": 1,
+        "sourceRef": "program"
+       },
+       {
+        "id": "r-yIuGH1OY-elsewhere",
+        "type": "review",
+        "sourceRef": "program",
+        "message": "An upper division writing intensive course you take for another requirement of this major (CEGE 4101W) may also satisfy this. Verify this requirement with your advisor or APAS."
+       }
+      ]
      }
-    ],
-    "label": "Upper Division Writing Intensive within the major"
+    ]
    },
    "overlay": true
   },

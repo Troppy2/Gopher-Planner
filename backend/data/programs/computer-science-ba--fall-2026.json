@@ -1108,6 +1108,12 @@
     "CSCI 1923"
    ],
    "sourceRef": "program"
+  },
+  "set-r-crKm4Exp-elsewhere": {
+   "codes": [
+    "MATH 3283W"
+   ],
+   "sourceRef": "program"
   }
  },
  "courseMetadata": {
@@ -4317,12 +4323,41 @@
    "category": "Major core",
    "sourceRef": "program",
    "rule": {
-    "id": "r-crKm4Exp",
-    "type": "count",
-    "courseSet": "set-crKm4Exp",
-    "maxCourses": 1,
+    "id": "r-crKm4Exp-or",
+    "type": "any",
     "sourceRef": "program",
-    "label": "Upper Division Writing Intensive within the major"
+    "label": "Upper Division Writing Intensive within the major",
+    "children": [
+     {
+      "id": "r-crKm4Exp",
+      "type": "count",
+      "courseSet": "set-crKm4Exp",
+      "maxCourses": 1,
+      "sourceRef": "program",
+      "minCourses": 1
+     },
+     {
+      "id": "r-crKm4Exp-elsewhere-route",
+      "type": "all",
+      "allowReuse": true,
+      "sourceRef": "program",
+      "children": [
+       {
+        "id": "r-crKm4Exp-elsewhere-taken",
+        "type": "count",
+        "courseSet": "set-r-crKm4Exp-elsewhere",
+        "minCourses": 1,
+        "sourceRef": "program"
+       },
+       {
+        "id": "r-crKm4Exp-elsewhere",
+        "type": "review",
+        "sourceRef": "program",
+        "message": "An upper division writing intensive course you take for another requirement of this major (MATH 3283W) may also satisfy this. Verify this requirement with your advisor or APAS."
+       }
+      ]
+     }
+    ]
    },
    "overlay": true
   },
