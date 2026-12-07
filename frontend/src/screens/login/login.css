@@ -95,3 +95,19 @@
     padding: 22px;
   }
 }
+
+/* Loading and signing-in states hold the Google button's place and shape, so nothing jumps. */
+.signin-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px;
+  max-width: 400px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-card);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
