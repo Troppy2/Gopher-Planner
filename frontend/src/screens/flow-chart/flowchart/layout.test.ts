@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildFlowModel } from "./model";
 import { assignColumns, layoutFlow } from "./layout";
 import { chainColors, edgeKey, relatedItems } from "./chains";
-import { graph } from "./fixtures";
+import { course, graph } from "./fixtures";
 
 const model = buildFlowModel(graph, []);
 const size = () => ({ w: 100, h: 40 });
@@ -23,6 +23,31 @@ describe("assignColumns", () => {
     expect([col.get("calc1"), col.get("data")]).toEqual([0, 1]);
     const tight = assignColumns(model.items, [{ source: "calc1", target: "intro", alternative: false, concurrent: true }]);
     expect([tight.get("calc1"), tight.get("intro")]).toEqual([0, 0]);
+  });
+
+  describe("a planned course with no arrow into it", () => {
+    // STAT 5101's prerequisites are only catalog text, so nothing on the chart points at it.
+    const g = { ...graph, requirements: [...graph.requirements, { ...graph.requirements[5], id: "stats", label: "Statistics", options: ["STAT 5101"] }] };
+    const plan = [course("CSCI 1133", "done", "Completed"), course("CSCI 1933", "done", "Completed"),
+      course("CSCI 2021", "prog", "Fall 2026"), course("STAT 5101", "prog", "Spring 2027")];
+    const m = buildFlowModel(g, plan, "Fall 2026");
+
+    it("sits right of every course in an earlier term, not in column 0", () => {
+      const col = assignColumns(m.items, m.edges);
+      expect(col.get("arch")).toBe(2); // CSCI 2021, Fall 2026
+      expect(col.get("stats")).toBe(3); // STAT 5101, Spring 2027
+      // Courses that are done, or not planned, keep their place.
+      expect([col.get("intro"), col.get("discrete")]).toEqual([0, 0]);
+    });
+
+    it("pushes what it leads to further right, so arrows still point right", () => {
+      const col = assignColumns(m.items, [...m.edges, { source: "stats", target: "os", alternative: false, concurrent: false }]);
+      expect(col.get("os")).toBe(col.get("stats")! + 1);
+    });
+
+    it("stays in column 0 without a plan", () => {
+      expect(assignColumns(buildFlowModel(g, []).items, buildFlowModel(g, []).edges).get("stats")).toBe(0);
+    });
   });
 
   it("survives a prerequisite cycle", () => {
