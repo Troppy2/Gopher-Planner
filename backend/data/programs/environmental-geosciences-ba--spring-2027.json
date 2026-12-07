@@ -420,6 +420,13 @@
     "PHYS 1401V"
    ],
    "sourceRef": "program"
+  },
+  "set-r-416585-elsewhere": {
+   "codes": [
+    "ESPM 3011W",
+    "WRIT 3152W"
+   ],
+   "sourceRef": "program"
   }
  },
  "courseMetadata": {
@@ -1634,12 +1641,41 @@
    "category": "Major core",
    "sourceRef": "program",
    "rule": {
-    "id": "r-416585",
-    "type": "count",
-    "courseSet": "set-416585",
-    "maxCourses": 1,
+    "id": "r-416585-or",
+    "type": "any",
     "sourceRef": "program",
-    "label": "Upper Division Writing Intensive within the major"
+    "label": "Upper Division Writing Intensive within the major",
+    "children": [
+     {
+      "id": "r-416585",
+      "type": "count",
+      "courseSet": "set-416585",
+      "maxCourses": 1,
+      "sourceRef": "program",
+      "minCourses": 1
+     },
+     {
+      "id": "r-416585-elsewhere-route",
+      "type": "all",
+      "allowReuse": true,
+      "sourceRef": "program",
+      "children": [
+       {
+        "id": "r-416585-elsewhere-taken",
+        "type": "count",
+        "courseSet": "set-r-416585-elsewhere",
+        "minCourses": 1,
+        "sourceRef": "program"
+       },
+       {
+        "id": "r-416585-elsewhere",
+        "type": "review",
+        "sourceRef": "program",
+        "message": "An upper division writing intensive course you take for another requirement of this major (ESPM 3011W, WRIT 3152W) may also satisfy this. Verify this requirement with your advisor or APAS."
+       }
+      ]
+     }
+    ]
    },
    "overlay": true
   },

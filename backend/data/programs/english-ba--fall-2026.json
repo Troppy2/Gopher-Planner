@@ -1259,6 +1259,13 @@
     "JOUR 4606W"
    ],
    "sourceRef": "program"
+  },
+  "set-r-417116-elsewhere": {
+   "codes": [
+    "ENGL 3885W",
+    "ENGW 3885W"
+   ],
+   "sourceRef": "program"
   }
  },
  "courseMetadata": {
@@ -3838,12 +3845,41 @@
    "category": "Major core",
    "sourceRef": "program",
    "rule": {
-    "id": "r-417116",
-    "type": "count",
-    "courseSet": "set-417116",
-    "maxCourses": 1,
+    "id": "r-417116-or",
+    "type": "any",
     "sourceRef": "program",
-    "label": "Upper Division Writing Intensive within the major"
+    "label": "Upper Division Writing Intensive within the major",
+    "children": [
+     {
+      "id": "r-417116",
+      "type": "count",
+      "courseSet": "set-417116",
+      "maxCourses": 1,
+      "sourceRef": "program",
+      "minCourses": 1
+     },
+     {
+      "id": "r-417116-elsewhere-route",
+      "type": "all",
+      "allowReuse": true,
+      "sourceRef": "program",
+      "children": [
+       {
+        "id": "r-417116-elsewhere-taken",
+        "type": "count",
+        "courseSet": "set-r-417116-elsewhere",
+        "minCourses": 1,
+        "sourceRef": "program"
+       },
+       {
+        "id": "r-417116-elsewhere",
+        "type": "review",
+        "sourceRef": "program",
+        "message": "An upper division writing intensive course you take for another requirement of this major (ENGL 3885W, ENGW 3885W) may also satisfy this. Verify this requirement with your advisor or APAS."
+       }
+      ]
+     }
+    ]
    },
    "overlay": true
   },
