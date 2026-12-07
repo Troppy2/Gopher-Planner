@@ -6,7 +6,7 @@ import { usePlan } from "@/features/plan/usePlan";
 import { useCourseParam } from "@/features/course-detail/useCourseParam";
 import { useRequirementsParam } from "@/features/requirements/useRequirementsParam";
 import { lastPlanIndex } from "@/features/plan/planRules";
-import { useReducedMotion } from "@/hooks/useMediaQuery";
+import { useMediaQuery, useReducedMotion } from "@/hooks/useMediaQuery";
 import { ElectiveNote } from "@/features/plan/PlanLabels";
 import { SemesterView } from "./components/SemesterView";
 import { CHAIN_COLORS, FlowchartView, type FlowchartControls } from "./components/FlowchartView";
@@ -25,6 +25,8 @@ export default function FlowChartScreen() {
   const { plan, profile, courses, goal, isLoading, error, refetch, add, addCourse, editCredits, remove, build, buildState, catalogTerm, selectCatalogTerm, announcement, announce: setLive, pendingCount } = usePlan();
   const [confirmBuild, setConfirmBuild] = useState(false);
   const reduced = useReducedMotion();
+  // Phones can't hover, so the graph hint talks about tapping and swiping instead.
+  const canHover = useMediaQuery("(hover: hover)");
   const graph = useRef<FlowchartControls>(null);
   const buildRequested = useRef(false);
   const flow = useProgramFlow({ major: profile?.major, catalogTerm, courses, enabled: view === "graph" && !!plan && !!profile });
@@ -224,7 +226,7 @@ export default function FlowChartScreen() {
             )}
             <FlowLegend />
             <FlowchartView ref={graph} model={flow.model} selected={course.code} onOpen={course.open} />
-            <p className="hint graph-hint">Hover a course to see what it unlocks. Select a course for details, or a requirement card to see its options.</p>
+            <p className="hint graph-hint">{canHover ? "Hover a course to see what it unlocks. " : ""}{canHover ? "Select" : "Tap"} a course for details, or a requirement card to see its options. {canHover ? "" : "Swipe to scroll the chart."}</p>
           </> : <FlowStateMessage state={flow} hasTerms={plan.availableCatalogTerms.length > 0} />}
         </>
       )}

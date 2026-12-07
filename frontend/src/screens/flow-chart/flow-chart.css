@@ -211,9 +211,10 @@
   .cv {
     height: 440px;
   }
+  /* The year picker gets its own row so it isn't squeezed by the zoom controls. */
   .tb-sel {
     min-width: 0;
-    flex: 1;
+    flex: 1 1 100%;
   }
   .tb .sp {
     display: none;
