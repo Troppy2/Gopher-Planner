@@ -130,7 +130,7 @@ def test_every_shipped_program_flattens_into_requirements_with_options(shipped):
     assert labels["Calculus I"]["kind"] == "choice"
     assert labels["Introduction to Operating Systems"]["options"] == ["CSCI 4061"]
     assert labels["Upper Division Writing Intensive within the major"]["constraints"][0]["minCourses"] == 1
-    technical = next(slot for label, slot in labels.items() if label.startswith("Technical Electives"))
+    technical = next(slot for label, slot in labels.items() if label and label.startswith("Technical Electives"))
     assert [(c["summary"], c["cap"]) for c in technical["constraints"][1:]] == [
         ("11 credits must be CSCI", False),
         ("1 course from Upper Division Math-Oriented", False),
