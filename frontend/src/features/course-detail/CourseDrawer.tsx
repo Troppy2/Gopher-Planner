@@ -34,7 +34,7 @@ function getPlanStatus(planCourse: Course | undefined): Course["status"] {
 }
 
 export function CourseDrawer() {
-  const { code, close } = useCourseParam();
+  const { code, open, close } = useCourseParam();
   const { courses, plan, profile, add, addCourse, editCredits, remove, swap, announce } = usePlan();
 
   const details = useQuery({
@@ -226,7 +226,7 @@ export function CourseDrawer() {
                   )
                 )}
 
-                <PrerequisiteTree expression={prerequisiteExpression} />
+                <PrerequisiteTree expression={prerequisiteExpression} courses={courses} onOpenCourse={open} />
               </>
             ) : (
               <p className="muted">

@@ -117,104 +117,107 @@
   color: var(--muted);
 }
 
-/* Recursive prerequisite tree */
+/* Prerequisite tree: a plain-language summary, then each course with the student's status. */
 
-.prerequisite-group {
-  min-width: 0;
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+.prq {
+  display: grid;
+  gap: var(--s3);
 }
 
-.prerequisite-group-heading {
+.prq-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.prq-summary .ic { flex: 0 0 auto; }
+.prq-summary.done { color: var(--st-done); background: var(--st-done-bg); }
+.prq-summary.covered { color: var(--st-plan); background: var(--st-plan-bg); }
+.prq-summary.missing { color: var(--danger); background: var(--st-short-bg); }
+.prq-summary.check { background: var(--surface-card); border: 1px solid var(--border); }
+
+.prq-group { min-width: 0; }
+
+.prq-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin: 0 0 8px;
   font-size: 13px;
-  line-height: 1.4;
-}
-
-.prerequisite-group-type {
-  flex-shrink: 0;
-  padding: 3px 7px;
-  border-radius: 5px;
-  background: var(--surface-card);
-  border: 1px solid var(--border);
-  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
 }
 
-.prerequisite-children {
+.prq-list {
   display: grid;
-  gap: 8px;
-  min-width: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.prerequisite-course {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  min-width: 0;
-  padding: 9px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow-wrap: anywhere;
-}
-
-.prerequisite-course strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.prerequisite-bullet {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: var(--maroon);
-}
-
-.prerequisite-any > .prerequisite-children {
-  gap: 8px;
-}
-
-.prerequisite-all > .prerequisite-children {
-  padding-left: 10px;
+.prq-nested {
+  padding-left: 12px;
   border-left: 2px solid var(--border);
 }
 
+.prq-or {
+  display: block;
+  margin: 0 0 6px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.prq-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.prq-course {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.prq-course a { font-weight: 700; }
+.prq-note { flex-basis: 100%; font-size: 12px; }
+
+.prq-condition {
+  justify-content: flex-start;
+  background: var(--surface-card);
+}
+.prq-condition .ic { flex: 0 0 auto; }
+
 /* Smaller drawer widths */
+
+@media (max-width: 420px) {
+  .prq-row { flex-wrap: wrap; }
+}
 
 @media (max-width: 420px) {
   .facts {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .prerequisite-group {
-    padding: 10px;
-  }
-
-  .prerequisite-all > .prerequisite-children {
-    padding-left: 7px;
-  }
 
   .dlist li {
     align-items: flex-start;
   }
-}
-
-.prerequisite-condition {
-  background: var(--surface-card);
-}
-
-.prerequisite-condition > span:last-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 /* Space the review callout, the tree, and the catalog text apart. */
@@ -224,7 +227,4 @@
 }
 .prerequisite-section > .dsub {
   margin-bottom: 0;
-}
-.prerequisite-condition {
-  padding: var(--s3);
 }
