@@ -43,3 +43,6 @@
 .requirements-skeleton { display: grid; gap: var(--s3); padding: var(--s4) 0; }
 @media (max-width: 767px) { .requirements-body, .requirements-filter { padding: var(--s4); } .requirements-course-name { flex-basis: 100%; } .requirements-group-header { flex-wrap: wrap; } }
 
+.requirements-how { margin: calc(-1 * var(--s1)) 0 var(--s2); font-size: 14px; color: var(--muted); }
+.requirements-done { color: var(--st-done); font-weight: 600; }
+.requirements-rule.plain { margin-top: 0; }

@@ -72,9 +72,9 @@ export default function LoginScreen() {
           )}
 
           {state === "signing" ? (
-            <div role="status" aria-live="polite">
+            <div className="signin-pending" role="status" aria-live="polite">
               <Spinner />
-              Signing in…
+              Signing you in…
             </div>
           ) : (
             <GoogleSignInButton onCredential={onCredential} />

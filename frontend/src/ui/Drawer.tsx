@@ -22,7 +22,9 @@ export function Drawer({ open, onOpenChange, title, subtitle, children, footer, 
     <Dialog.Root open={open} onOpenChange={onOpenChange} modal={modal}>
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
-        <Dialog.Content className="drawer" aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
+        <Dialog.Content className="drawer" aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}
+          // A help tip about the drawer sits beside it; using the tip shouldn't close the drawer.
+          onInteractOutside={(e) => { if ((e.target as Element | null)?.closest?.(".tip")) e.preventDefault(); }}>
           <div className="grab" aria-hidden />
           <div className="dh">
             <div>

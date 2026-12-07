@@ -32,16 +32,24 @@ function stub({ plan = basePlan, results = [{ warnings: [] }] as Result[] } = {}
 }
 
 describe("BuildingPlanScreen", () => {
-  it("requires an explicit catalog term before generating a known program", async () => {
+  it("uses the only catalog year without asking", async () => {
     const calls = stub();
     renderWithProviders(<BuildingPlanScreen />);
-    expect(await screen.findByRole("radio", { name: "Fall 2026" })).toBeInTheDocument();
-    expect(calls.generate).toHaveLength(0);
-    await userEvent.click(screen.getByRole("radio", { name: "Fall 2026" }));
-    await userEvent.click(screen.getByRole("button", { name: "Build my plan" }));
     expect(await screen.findByText("Navigated away")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Fall 2026" })).toBeNull();
     expect(calls.generate).toEqual([{ dryRun: false, catalogTerm: "Fall 2026" }]);
     expect(calls.profile).toEqual([{ onboarded: true }]);
+  });
+
+  it("asks for the catalog year when there are several", async () => {
+    const calls = stub({ plan: { ...basePlan, availableCatalogTerms: ["Fall 2025", "Fall 2026"] } });
+    renderWithProviders(<BuildingPlanScreen />);
+    expect(await screen.findByRole("radio", { name: "Fall 2025" })).toBeInTheDocument();
+    expect(calls.generate).toHaveLength(0);
+    await userEvent.click(screen.getByRole("radio", { name: "Fall 2025" }));
+    await userEvent.click(screen.getByRole("button", { name: "Build my plan" }));
+    expect(await screen.findByText("Navigated away")).toBeInTheDocument();
+    expect(calls.generate).toEqual([{ dryRun: false, catalogTerm: "Fall 2025" }]);
   });
 
   it("does not complete onboarding when the version is still unconfirmed", async () => {

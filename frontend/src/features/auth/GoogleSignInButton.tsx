@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Spinner } from "@/ui";
 
 interface GoogleSignInButtonProps {
   onCredential: (credential: string) => void;
@@ -94,9 +95,10 @@ export function GoogleSignInButton({ onCredential }: GoogleSignInButtonProps) {
   return (
     <div className="google-signin">
       {status === "loading" && (
-        <p role="status" aria-live="polite" className="muted">
+        <div className="signin-pending" role="status" aria-live="polite">
+          <Spinner />
           Loading Google sign-in…
-        </p>
+        </div>
       )}
       {status === "unavailable" && (
         <p role="alert">

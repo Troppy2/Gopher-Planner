@@ -27,10 +27,12 @@ export default function BuildingPlanScreen() {
   const [running, setRunning] = useState(false);
 
   // A known program needs an explicit catalog year; unknown majors continue without one.
-  const needsChoice = !!plan.data && !plan.data.catalogTerm && plan.data.availableCatalogTerms.length > 0;
+  // With only one year on offer there is nothing to choose, so it is used without asking.
+  const onlyTerm = plan.data?.availableCatalogTerms.length === 1 ? plan.data.availableCatalogTerms[0] : null;
+  const needsChoice = !!plan.data && !plan.data.catalogTerm && plan.data.availableCatalogTerms.length > 1;
   useEffect(() => {
-    if (plan.data && confirmed === undefined && !needsChoice) setConfirmed(plan.data.catalogTerm);
-  }, [plan.data, confirmed, needsChoice]);
+    if (plan.data && confirmed === undefined && !needsChoice) setConfirmed(plan.data.catalogTerm ?? onlyTerm);
+  }, [plan.data, confirmed, needsChoice, onlyTerm]);
 
   const run = useCallback(async (term: TermId | null) => {
     setRunning(true);
@@ -66,7 +68,7 @@ export default function BuildingPlanScreen() {
   const subtitle = finished
     ? "Review it on your dashboard."
     : choosing && !running
-      ? "One choice before we finish."
+      ? "Paused until you pick your catalog year below."
       : failed
         ? "Something went wrong."
         : "This takes a few seconds.";
@@ -93,6 +95,12 @@ export default function BuildingPlanScreen() {
 
       {plan.error && (
         <Callout tone="error" title="We couldn't load your plan.">{plan.error.message}</Callout>
+      )}
+
+      {choosing && (
+        <Callout tone="warn" title="Your plan is waiting on you">
+          Pick your catalog year below, then press <b>Build my plan</b> to finish.
+        </Callout>
       )}
 
       {choosing && (

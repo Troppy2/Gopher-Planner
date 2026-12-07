@@ -43,7 +43,8 @@ function Content() {
     if (!term) { openCourse(code); return; }
     add(code,term); announce(`${code} added to ${term}.`);
   };
-  const visible=groups.filter(g=>filter==='all' || ['short','review'].includes(chip(g.completedStatus,g.projectedStatus).cls));
+  // "Still needed" is everything not finished yet: planned (on track), short, and needs review.
+  const visible=groups.filter(g=>filter==='all' || ['short','review','track'].includes(chip(g.completedStatus,g.projectedStatus).cls));
   return <>
     <div className="requirements-filter">
       <div className="requirements-summary">{(['met','track','review','short'] as const).map(cls=>{
@@ -60,7 +61,7 @@ function Content() {
       : error ? <EmptyState title="We couldn't load your plan" action={<Button onClick={()=>refetch()}>Try again</Button>} />
       : !groups.length ? <EmptyState title={plan?.catalogTerm===null && plan.availableCatalogTerms.length ? 'Choose a catalog year to see your requirements' : "Requirement details aren't available for your major yet."}>
         {plan?.catalogTerm===null && plan.availableCatalogTerms.length ? <Link to="/flow-chart">Choose your catalog year</Link> : null}
-      </EmptyState> : <>{visible.map(group=><Group key={group.id} group={group} focused={focused===group.id} hasFocus={!!focused} courses={courses} stillNeeded={filter==='needed'} openCourse={openCourse} addCourse={addCourse} />)}{!visible.length && <p>All requirements are met or on track.</p>}</>}
+      </EmptyState> : <>{visible.map(group=><Group key={group.id} group={group} focused={focused===group.id} hasFocus={!!focused} courses={courses} stillNeeded={filter==='needed'} currentTerm={plan?.currentTerm} openCourse={openCourse} addCourse={addCourse} />)}{!visible.length && <p>All requirements are met.</p>}</>}
       {plan && <PlanWarnings warnings={plan.warnings} />}
     </div>
   </>;

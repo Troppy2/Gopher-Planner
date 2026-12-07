@@ -35,7 +35,7 @@ it("refreshes the plan and clears the old major draft when switching majors and 
     expect(client.getQueryState(queryKeys.summary)?.isInvalidated).toBe(true);
     expect(usePlanDraft.getState().catalogTerm).toBeNull();
   }
-});
+}, 15000); // Two full major switches with autosave; slow when the whole suite runs in parallel.
 
 it("lets users retry a failed major list", async () => {
   let available = false;

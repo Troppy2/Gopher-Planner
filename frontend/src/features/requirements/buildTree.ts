@@ -16,7 +16,10 @@ export function buildTree(nodes: RequirementProgress[]): RequirementTree[] {
   const flatten = (node: RequirementTree): RequirementTree => {
     const children = node.children.map(flatten);
     const child = children[0];
-    if ((node.type === "all" || node.type === "any") && children.length === 1 && child.type === node.type && !node.details.length && !node.projectedEvidence.appliedAdjustments.length) return child;
+    const plain = !node.details.length && !node.projectedEvidence.appliedAdjustments.length;
+    if ((node.type === "all" || node.type === "any") && children.length === 1 && child.type === node.type && plain) return child;
+    // "Complete all of" a single rule is just that rule; it keeps the wrapper's name, such as "Calculus I".
+    if (node.type === "all" && children.length === 1 && child.type !== "course" && plain) return { ...child, label: node.label };
     return { ...node, children };
   };
   // The evaluator repeats a rule's notes on every ancestor; keep each note only where it originates.

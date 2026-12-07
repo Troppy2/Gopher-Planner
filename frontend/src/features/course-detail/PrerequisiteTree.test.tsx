@@ -34,10 +34,12 @@ describe("PrerequisiteTree", () => {
   it("shows each course's status in plain language and opens a course", async () => {
     const onOpenCourse = vi.fn();
     render(<PrerequisiteTree expression={tree} courses={[c("TEST 1001", "done"), c("TEST 2001", "plan", "Fall 2027")]} onOpenCourse={onOpenCourse} />);
-    for (const text of ["Covered by courses you're taking or have planned.", "Take all of these", "Take any one of these", "Completed", "Planned, Fall 2027", "Not taken", "Can be taken the same term", "or"]) {
+    for (const text of ["Covered by courses you're taking or have planned.", "Take all of these", "Take any one of these", "Completed", "Planned, Fall 2027", "Can be taken the same term", "or"]) {
       expect(screen.getAllByText(text).length).toBeGreaterThan(0);
     }
     expect(screen.queryByText("ANY OF")).toBeNull();
+    // TEST 2001 is planned, so the other option in that group isn't needed.
+    expect(screen.getByText("Not needed")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "TEST 2002" }));
     expect(onOpenCourse).toHaveBeenCalledWith("TEST 2002");
   });

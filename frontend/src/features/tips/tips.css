@@ -48,6 +48,7 @@
 }
 
 .tip-target {
+  scroll-margin: 96px 0 120px;
   outline: 3px solid var(--gold) !important;
   outline-offset: 3px;
   box-shadow: 0 0 0 6px rgba(122, 0, 25, 0.18);
@@ -60,4 +61,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .tip { animation: none; }
+}
+
+/* The navigation pill slides away on scroll; keep it in view while a tip points at it. */
+.pill-nav.away.tip-target {
+  transform: translateX(-50%) !important;
+  opacity: 1 !important;
 }

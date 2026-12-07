@@ -42,13 +42,14 @@ describe('requirements modal', () => {
     expect(await d.findByRole('button',{name:/g Major core/})).toHaveAttribute('aria-expanded','true');
     expect(d.getByRole('button',{name:/g Major core/})).not.toHaveFocus();
   });
-  it('Still needed hides met and on track groups and placed courses', async () => {
+  it('Still needed hides met groups and placed courses, and keeps on track groups', async () => {
     open(); const d=within(await screen.findByRole('dialog'));
     await d.findByText('Done');
     await userEvent.click(d.getByRole('radio',{name:'Still needed'}));
     for (const text of ['Done','In progress','Planned, Fall 2027']) expect(d.queryByText(text)).not.toBeInTheDocument();
     expect(d.queryByRole('button',{name:/met Major core/})).not.toBeInTheDocument();
-    expect(d.queryByRole('button',{name:/track Major core/})).not.toBeInTheDocument();
+    // On track groups are planned, not finished, so they stay.
+    expect(d.getByRole('button',{name:/track Major core/})).toBeInTheDocument();
     expect(d.getAllByText('Needed').length).toBeGreaterThan(0);
   });
   it('adds with targetTerm, announces and immediately shows the draft', async () => {

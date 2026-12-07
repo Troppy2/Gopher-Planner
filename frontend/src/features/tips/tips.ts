@@ -13,9 +13,9 @@ export interface Tip {
 
 export const TIPS: Tip[] = [
   {
-    id: "dash-requirements", path: "/dashboard", selector: "[aria-labelledby='req-h']",
-    title: "Your degree requirements",
-    body: "Met means your completed courses cover it. On track means your plan covers it. Select a row to see what's still needed.",
+    id: "search", path: "/dashboard", selector: ".hdr .btn-search",
+    title: "Search anything",
+    body: "Find any UMN course, professor, or course code from any screen. On a computer, press Ctrl K.",
   },
   {
     id: "dash-current", path: "/dashboard", selector: "[aria-labelledby='cur-h']",
@@ -23,9 +23,9 @@ export const TIPS: Tip[] = [
     body: "Your current classes. Edit semester opens this term in your plan.",
   },
   {
-    id: "search", path: "/dashboard", selector: ".hdr .btn-search",
-    title: "Search anything",
-    body: "Find any UMN course, professor, or course code from any screen. On a computer, press Ctrl K.",
+    id: "dash-requirements", path: "/dashboard", selector: "[aria-labelledby='req-h']",
+    title: "Your degree requirements",
+    body: "Met means your completed courses cover it. On track means your plan covers it. Select a row to see what's still needed.",
   },
   {
     id: "nav", path: "/dashboard", selector: ".pill-nav",

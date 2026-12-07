@@ -1,4 +1,4 @@
-import { AlertCircle, CalendarDays, Check, CheckCircle2, CircleDashed, Clock, HelpCircle } from "lucide-react";
+import { AlertCircle, CalendarDays, Check, CheckCircle2, CircleDashed, Clock, HelpCircle, Minus } from "lucide-react";
 import type { Course, PrerequisiteExpression } from "@/api/types";
 
 /** done: met by completed courses. covered: met once in-progress or planned courses finish. check: has a condition we can't verify. */
@@ -73,9 +73,12 @@ export function PrerequisiteTree({ expression, courses, onOpenCourse }: Props) {
   );
 }
 
-function Node({ node, courses, onOpenCourse }: Omit<Props, "expression"> & { node: PrerequisiteExpression }) {
+function Node({ node, courses, onOpenCourse, settled = false }: Omit<Props, "expression"> & { node: PrerequisiteExpression; settled?: boolean }) {
   if (isGroup(node)) {
-    const badge = GROUP_BADGE[prereqState(node, courses)];
+    const state = prereqState(node, courses);
+    const badge = GROUP_BADGE[state];
+    // Once one option of "any one of these" is met, the other options aren't needed.
+    const optionsSettled = settled || (node.type === "any_of" && (state === "done" || state === "covered"));
     return (
       <section className="prq-group">
         <p className="prq-heading">
@@ -91,7 +94,7 @@ function Node({ node, courses, onOpenCourse }: Omit<Props, "expression"> & { nod
           {node.requirements.map((kid, i) => (
             <li key={i} className={isGroup(kid) ? "prq-nested" : undefined}>
               {i > 0 && node.type === "any_of" && <span className="prq-or" aria-hidden>or</span>}
-              <Node node={kid} courses={courses} onOpenCourse={onOpenCourse} />
+              <Node node={kid} courses={courses} onOpenCourse={onOpenCourse} settled={optionsSettled} />
             </li>
           ))}
         </ul>
@@ -114,6 +117,7 @@ function Node({ node, courses, onOpenCourse }: Omit<Props, "expression"> & { nod
     course?.status === "done" ? { cls: "b-done", text: "Completed", Icon: Check }
     : course?.status === "prog" ? { cls: "b-prog", text: "In progress", Icon: Clock }
     : course?.status === "plan" ? { cls: "b-plan", text: course.term ? `Planned, ${course.term}` : "Planned", Icon: CalendarDays }
+    : settled ? { cls: "b-avail", text: "Not needed", Icon: Minus }
     : { cls: "b-short", text: "Not taken", Icon: AlertCircle };
   return (
     <div className="prq-row">
