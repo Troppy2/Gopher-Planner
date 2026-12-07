@@ -68,6 +68,11 @@ export interface FlowEdge {
   concurrent: boolean;
   /** Set when the target is a multi-course card: the picked option this prerequisite is for. */
   targetOption?: string;
+  /**
+   * For an alternative: which "one of these" group of the target's prerequisites it belongs to.
+   * One course from the group is enough, so the layout places the target after one of them.
+   */
+  choice?: string;
 }
 
 export interface FlowModel {
@@ -265,7 +270,13 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
     const key = `${e.source}->${e.target}#${e.targetOption ?? ""}`;
     const prev = edges.get(key);
     // Required through any path is not optional; must-come-first anywhere is not concurrent.
-    edges.set(key, prev ? { ...e, alternative: prev.alternative && e.alternative, concurrent: prev.concurrent && e.concurrent } : e);
+    if (!prev) return void edges.set(key, e);
+    const alternative = prev.alternative && e.alternative;
+    const choice = alternative ? prev.choice ?? e.choice : undefined;
+    const merged: FlowEdge = { ...e, alternative, concurrent: prev.concurrent && e.concurrent };
+    if (choice) merged.choice = choice;
+    else delete merged.choice;
+    edges.set(key, merged);
   };
 
   if (!hasTrees) {
@@ -285,7 +296,10 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
   const multiCards: FlowCardItem[] = [];
   for (const item of items) {
     if (item.kind === "course") {
-      for (const l of linksOf(item.code)) if (l.item !== item.id) put({ source: l.item, target: item.id, alternative: l.alternative, concurrent: l.concurrent });
+      for (const l of linksOf(item.code)) {
+        if (l.item === item.id) continue;
+        put({ source: l.item, target: item.id, alternative: l.alternative, concurrent: l.concurrent, ...(l.choice ? { choice: `${item.id}@${l.choice}` } : {}) });
+      }
     } else if (item.singlePick) {
       // A choice still open: a prerequisite is required only if every option requires it.
       const perOption = item.options.map((o) => new Map(linksOf(o.code).map((l) => [l.item, l])));
@@ -328,6 +342,8 @@ interface Link {
   item: string;
   alternative: boolean;
   concurrent: boolean;
+  /** Position of the "one of" group in the tree, for alternatives. */
+  choice?: string;
 }
 
 /**
@@ -336,13 +352,13 @@ interface Link {
  * all land on the same item (MATH 1271 or MATH 1371 under Calculus I) is a required link to
  * that item; otherwise each of its links is marked as one of several options.
  */
-export function itemLinks(expr: PrerequisiteExpression, lookup: (code: string) => string | undefined): Link[] | null {
+export function itemLinks(expr: PrerequisiteExpression, lookup: (code: string) => string | undefined, path = "0"): Link[] | null {
   if (expr.type === "course") {
     const code = (expr as { course_code?: string }).course_code;
     const item = code ? lookup(code) : undefined;
     return item ? [{ item, alternative: false, concurrent: !!(expr as { concurrent?: boolean }).concurrent }] : null;
   }
-  const children = ((expr as { requirements?: PrerequisiteExpression[] }).requirements ?? []).map((c) => itemLinks(c, lookup));
+  const children = ((expr as { requirements?: PrerequisiteExpression[] }).requirements ?? []).map((c, i) => itemLinks(c, lookup, `${path}.${i}`));
   if (expr.type === "all_of") {
     const known = children.filter((c): c is Link[] => c !== null);
     return known.length ? known.flat() : null;
@@ -353,8 +369,12 @@ export function itemLinks(expr: PrerequisiteExpression, lookup: (code: string) =
     const flat = known.flat();
     const one = new Set(flat.map((l) => l.item));
     const merged = children.every((c) => c !== null && c.length > 0) && one.size === 1;
-    if (merged) return [{ item: flat[0].item, alternative: flat.some((l) => l.alternative), concurrent: flat.every((l) => l.concurrent) }];
-    return flat.map((l) => ({ ...l, alternative: true }));
+    if (merged) {
+      const alternative = flat.some((l) => l.alternative);
+      return [{ item: flat[0].item, alternative, concurrent: flat.every((l) => l.concurrent), ...(alternative ? { choice: flat.find((l) => l.choice)?.choice ?? path } : {}) }];
+    }
+    // Every link under a "one of" is one of this group's options, nested groups included.
+    return flat.map((l) => ({ ...l, alternative: true, choice: path }));
   }
   return null;
 }

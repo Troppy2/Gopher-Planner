@@ -25,6 +25,40 @@ describe("assignColumns", () => {
     expect([tight.get("calc1"), tight.get("intro")]).toEqual([0, 0]);
   });
 
+  describe("a \"one of these\" prerequisite group", () => {
+    // os needs intro OR arch: either one is enough.
+    const one = (source: string) => ({ source, target: "os", alternative: true, concurrent: false, choice: "os@0.0" });
+    const edges = [
+      { source: "intro", target: "data", alternative: false, concurrent: false },
+      { source: "data", target: "arch", alternative: false, concurrent: false },
+      one("intro"), one("arch"),
+    ];
+
+    it("places the course after the earliest option, not the latest", () => {
+      const col = assignColumns(buildFlowModel(graph, []).items, edges);
+      expect([col.get("intro"), col.get("arch"), col.get("os")]).toEqual([0, 2, 1]);
+    });
+
+    it("follows the option the student has picked", () => {
+      const m = buildFlowModel(graph, [course("CSCI 2021", "plan", "Spring 2027")]);
+      expect(assignColumns(m.items, edges).get("os")).toBe(3);
+    });
+
+    it("still waits for every required prerequisite", () => {
+      const col = assignColumns(buildFlowModel(graph, []).items, [...edges, { source: "arch", target: "os", alternative: false, concurrent: false }]);
+      expect(col.get("os")).toBe(3);
+    });
+
+    it("keeps options of a group with several options on the chart out of main lines", () => {
+      const col = new Map([["intro", 0], ["data", 1], ["arch", 2], ["os", 3]]);
+      const order = new Map([["intro", 0], ["data", 1], ["arch", 2], ["os", 3]]);
+      const colors = chainColors(edges, col, order, 4, 1);
+      expect(colors.has("arch->os")).toBe(false);
+      expect(colors.has("intro->os")).toBe(false);
+      expect(colors.has("data->arch")).toBe(true);
+    });
+  });
+
   describe("a planned course with no arrow into it", () => {
     // STAT 5101's prerequisites are only catalog text, so nothing on the chart points at it.
     const g = { ...graph, requirements: [...graph.requirements, { ...graph.requirements[5], id: "stats", label: "Statistics", options: ["STAT 5101"] }] };

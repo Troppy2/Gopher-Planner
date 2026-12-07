@@ -258,7 +258,13 @@ export const FlowchartView = forwardRef<FlowchartControls, Props>(function Flowc
   // Neutral edges first so main lines sit on top of them, and hovered lines on top of all.
   const edges = model.edges
     .filter((e) => layout.placed.has(e.source) && layout.placed.has(e.target))
-    .filter((e) => layout.placed.get(e.source)!.col <= layout.placed.get(e.target)!.col)
+    // Arrows point right; only "may take together" shares a column. An unused option of a
+    // "one of these" group that sits level with or right of the course is not drawn.
+    .filter((e) => {
+      const s = layout.placed.get(e.source)!.col;
+      const t = layout.placed.get(e.target)!.col;
+      return s < t || (s === t && e.concurrent);
+    })
     .map((e) => ({ e, chain: chains.get(edgeKey(e)), focus: edgeFocus(e) }))
     .sort((a, b) => Number(a.chain != null) - Number(b.chain != null) || Number(a.focus === "next") - Number(b.focus === "next"));
 

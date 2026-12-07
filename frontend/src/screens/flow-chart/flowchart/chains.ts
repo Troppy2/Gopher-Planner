@@ -5,8 +5,9 @@ export const edgeKey = (e: Pick<FlowEdge, "source" | "target">) => `${e.source}-
 /**
  * Main lines for arrow colors: repeatedly take the longest remaining chain of prerequisite
  * edges, give it the next color, and remove its edges. Chains shorter than `minEdges` stay
- * neutral, as do edges past `maxChains`. Concurrent edges ("may take together") are never part
- * of a main line, and edges must point to a higher column; both stay neutral. Ties go to the item earlier in `order` so colors never shuffle between renders.
+ * neutral, as do edges past `maxChains`. Concurrent edges ("may take together") and options of
+ * a "one of these" group with several options on the chart are never part of a main line, and
+ * edges must point to a higher column; all stay neutral. Ties go to the item earlier in `order` so colors never shuffle between renders.
  */
 export function chainColors(
   edges: FlowEdge[],
@@ -16,7 +17,11 @@ export function chainColors(
   minEdges = 2,
 ) {
   const result = new Map<string, number>();
-  let remaining = edges.filter((e) => !e.concurrent && (col.get(e.source) ?? 0) < (col.get(e.target) ?? 0));
+  // An option of a "one of these" group with other options on the chart is not a main line.
+  const options = new Map<string, number>();
+  for (const e of edges) if (e.choice) options.set(e.choice, (options.get(e.choice) ?? 0) + 1);
+  let remaining = edges.filter((e) => !e.concurrent && (col.get(e.source) ?? 0) < (col.get(e.target) ?? 0)
+    && !(e.choice && (options.get(e.choice) ?? 0) > 1));
   const nodes = [...new Set(remaining.flatMap((e) => [e.source, e.target]))].sort(
     (a, b) => (col.get(a) ?? 0) - (col.get(b) ?? 0) || (order.get(a) ?? 0) - (order.get(b) ?? 0),
   );
