@@ -12,10 +12,16 @@ describe("buildTree", () => {
     expect(tree.map(n => n.id)).toEqual(["g"]);
     expect(tree[0].children[0].children.map(n => n.id)).toEqual(["x", "y"]);
   });
-  it("flattens only same-kind single-child wrappers", () => {
+  it("flattens single-child wrappers, keeping the wrapper's name", () => {
     const tree = buildTree([node("g"), node("a", "all", "g"), node("b", "all", "a"), node("c", "any", "b"), node("x", "course", "c")]);
-    expect(tree[0].children[0].id).toBe("b");
-    expect(tree[0].children[0].children[0].id).toBe("c");
+    // a and b collapse into c, which keeps the outer name so "Calculus I" still heads the rule.
+    expect(tree[0].children[0].id).toBe("c");
+    expect(tree[0].children[0].label).toBe("a");
+    expect(tree[0].children[0].children[0].id).toBe("x");
+  });
+  it("keeps an all-of wrapper around a single course", () => {
+    const tree = buildTree([node("g"), node("a", "all", "g"), node("x", "course", "a")]);
+    expect(tree[0].children[0].id).toBe("a");
   });
 });
 
