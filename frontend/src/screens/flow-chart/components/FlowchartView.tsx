@@ -47,10 +47,14 @@ interface Row { o: OptionState; note: string[]; full: string | null }
 interface CardText { kind: "card"; w: number; label: string[]; rules: string[]; summary: string; rows: Row[]; hidden: number }
 type ItemText = CourseText | CardText;
 
-/** Options picked first (most advanced first), then the rest in catalog order. */
+/**
+ * Options the card itself lists: picked ones first (most advanced first), then the rest in
+ * catalog order, leaving out picked options that are drawn as course boxes of their own.
+ */
 function sortedOptions(card: FlowCardItem) {
   const picked = new Set(card.picked.map((o) => o.code));
-  return [...card.picked, ...card.options.filter((o) => !picked.has(o.code))];
+  const onChart = new Set(card.onChart);
+  return [...card.picked, ...card.options.filter((o) => !picked.has(o.code))].filter((o) => !onChart.has(o.code));
 }
 
 function textFor(item: FlowItem, open: boolean): ItemText {
@@ -69,9 +73,11 @@ function textFor(item: FlowItem, open: boolean): ItemText {
     label: wrap(item.label.replace(/\s+requirements?$/i, ""), CHARS - 4 + extra, 3),
     // Closed cards show only the main rule; the rest appear when the card is open.
     rules: (open ? item.rules : item.rules.slice(0, 1)).flatMap((r) => wrap(r, SMALL_CHARS + extra, 2)),
-    summary: item.picked.length
-      ? `${item.picked.length} picked · ${item.options.length} options`
-      : `${item.options.length} ${item.options.length === 1 ? "option" : "options"}`,
+    summary: item.onChart.length
+      ? `${item.onChart.length} on the chart · ${item.options.length - item.onChart.length} more`
+      : item.picked.length
+        ? `${item.picked.length} picked · ${item.options.length} options`
+        : `${item.options.length} ${item.options.length === 1 ? "option" : "options"}`,
     rows: shown.map((o) => {
       // Only courses still ahead need their prerequisites spelled out.
       const full = o.status === "plan" ? item.notes[o.code] ?? null : null;
@@ -368,6 +374,7 @@ export function courseTooltip(item: FlowCourseItem, sameTerm: string[]) {
     item.title,
     item.label && item.label !== item.title ? `Requirement: ${item.label}` : null,
     sameTerm.length ? `Can take in the same term as ${sameTerm.join(", ")}` : null,
+    item.needs ? `Needs ${item.needs} (catalog text)` : null,
     routesText(item),
   ].filter(Boolean).join("\n");
 }
@@ -377,7 +384,8 @@ function CourseNode({ item, text, size, active, selected, sameTerm, events }: {
 }) {
   const status = statusText(item.status, item.term);
   const tip = courseTooltip(item, sameTerm);
-  const label = [item.code, item.title, status, text.registered ? REGISTERED : null, text.others, routesText(item)].filter(Boolean).join(", ");
+  const label = [item.code, item.title, status, text.registered ? REGISTERED : null, text.others,
+    item.needs ? `Needs ${item.needs}` : null, routesText(item)].filter(Boolean).join(", ");
   let y = 8 + 13;
   const line = (content: ReactNode, cls: string, h: number) => {
     const el = <text key={cls + y} className={cls} x={PAD} y={y}>{content}</text>;
@@ -409,6 +417,7 @@ function CardNode({ item, text, size, active, open, selected, unlocked, events, 
   const headerH = headerHeight(text);
   const { tops, end } = rowTops(text);
   const moreLabel = text.hidden > 0 ? `+${text.hidden} more` : null;
+  // The drawer lists every option, including the ones drawn as boxes.
   const label = [item.label, ...item.rules, text.summary].join(", ");
   return (
     <g className={`fc-card${open ? " open" : ""}`}>
