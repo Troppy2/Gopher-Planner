@@ -154,17 +154,37 @@ describe("buildFlowModel with prerequisite trees", () => {
     expect(find(m, "calc1", "calc2")[0].alternative).toBe(false);
   });
 
-  it("draws picked electives' prerequisites to their row and skips ones already upstream", () => {
+  it("draws a picked elective as its own course box with its own arrows", () => {
     const m = buildFlowModel(treeGraph, [course("CSCI 5521", "plan", "Fall 2027")]);
-    const toCard = m.edges.filter((e) => e.target === "electives");
-    // CSCI 1933 is upstream of CSCI 4041, so only 4041 gets an arrow.
-    expect(toCard).toEqual([{ source: "algo", target: "electives", alternative: false, concurrent: false, targetOption: "CSCI 5521" }]);
+    const box = m.items.find((i) => i.id === "electives/CSCI 5521") as FlowCourseItem;
+    expect(box).toMatchObject({ kind: "course", code: "CSCI 5521", label: "Technical electives", status: "plan", term: "Fall 2027" });
+    expect((m.items.find((i) => i.id === "electives") as FlowCardItem).onChart).toEqual(["CSCI 5521"]);
+    expect(m.edges.filter((e) => e.target === "electives/CSCI 5521").map((e) => e.source).sort()).toEqual(["algo", "data"]);
+    // The card itself takes no arrows.
+    expect(m.edges.some((e) => e.target === "electives")).toBe(false);
   });
 
-  it("gives no card arrows for a picked option that already has its own box", () => {
+  it("does not draw a second box for a picked option that already has its own box", () => {
     const g = { ...treeGraph, requirements: treeGraph.requirements.map((r) => (r.id === "electives" ? { ...r, options: [...r.options, "CSCI 2021"] } : r)) };
     const m = buildFlowModel(g, [course("CSCI 2021", "plan", "Spring 2027")]);
+    expect(m.items.filter((i) => i.kind === "course" && i.code === "CSCI 2021").map((i) => i.id)).toEqual(["arch"]);
+    expect((m.items.find((i) => i.id === "electives") as FlowCardItem).onChart).toEqual(["CSCI 2021"]);
     expect(m.edges.some((e) => e.target === "electives")).toBe(false);
+  });
+
+  it("puts text-only prerequisites of a course not taken yet in its hover text", () => {
+    const g = { ...treeGraph, requirements: [...treeGraph.requirements.filter((r) => r.id !== "electives"),
+      { ...treeGraph.requirements[0], id: "capstone", label: "Capstone", kind: "course" as const, options: ["CSCI 5801"], constraints: [] }] };
+    const ahead = buildFlowModel(g, []).items.find((i) => i.id === "capstone") as FlowCourseItem;
+    expect(ahead.needs).toBe("CSci 3081W or grad student");
+    const done = buildFlowModel(g, [course("CSCI 5801", "done", "Completed")]).items.find((i) => i.id === "capstone") as FlowCourseItem;
+    expect(done.needs).toBeUndefined();
+  });
+
+  it("labels a course inside a route with the requirement when it has no label of its own", () => {
+    const g = { ...treeGraph, requirements: [{ ...treeGraph.requirements[3], label: null,
+      alternatives: { requirement: "Statistics", shown: "Route 2", others: ["Route 1"] } }] };
+    expect((buildFlowModel(g, []).items[0] as FlowCourseItem).label).toBe("Statistics");
   });
 
   it("gives no arrows for electives that are not picked", () => {
@@ -175,6 +195,7 @@ describe("buildFlowModel with prerequisite trees", () => {
     const m = buildFlowModel(treeGraph, [course("CSCI 5801", "plan", "Spring 2028")]);
     const card = m.items.find((i) => i.id === "electives") as FlowCardItem;
     expect(card.notes).toEqual({ "CSCI 5801": "CSci 3081W or grad student" });
+    expect((m.items.find((i) => i.id === "electives/CSCI 5801") as FlowCourseItem).needs).toBe("CSci 3081W or grad student");
     expect(m.edges.some((e) => e.target === "electives")).toBe(false);
   });
 

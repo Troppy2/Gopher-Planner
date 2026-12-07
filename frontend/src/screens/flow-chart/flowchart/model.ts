@@ -32,6 +32,8 @@ export interface FlowCourseItem extends ItemBase {
   registered?: boolean;
   /** Other courses that would satisfy the same requirement. Honors twins are not listed. */
   otherOptions: string[];
+  /** Catalog prerequisite text that cannot be drawn as arrows, for a course not taken yet. */
+  needs?: string;
 }
 
 /** A requirement drawn as a collapsible card listing its course options. */
@@ -51,6 +53,8 @@ export interface FlowCardItem extends ItemBase {
   notes: Record<string, string>;
   /** Course titles of the options, for the full option list. Options without a known title are left out. */
   titles: Record<string, string>;
+  /** Picked options drawn as course boxes of their own; the card lists the rest. */
+  onChart: string[];
 }
 
 export type FlowItem = FlowCourseItem | FlowCardItem;
@@ -170,7 +174,9 @@ export function ruleDetails(constraints: RequirementConstraint[]) {
  * Each requirement becomes one item. A required course, a choice the student has already
  * made, or a choice between honors twins is drawn as a course; any other choice is a card.
  * Prerequisite edges are mapped from course codes onto those items. Cards that need several
- * courses (electives) take no edges, because linking every option would bury the chart.
+ * courses (electives) take no edges, because linking every option would bury the chart; the
+ * options the student has taken, is taking or has planned are drawn as course boxes of their
+ * own (unless already on the chart), so the student's own path keeps its arrows.
  */
 export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTerm: TermId | null = null): FlowModel {
   const status = statusIndex(courses, currentTerm);
@@ -184,6 +190,7 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
     if (!owner.has(baseCode(code))) owner.set(baseCode(code), id);
   };
   const courseItems = new Set<string>();
+  const picks: { card: FlowCardItem; option: OptionState; label: string | null }[] = [];
 
   const onRoute = new Set(chooseRoutes(graph.requirements, (code) => stateOf(code).status !== "none"));
   graph.requirements.forEach((slot, order) => {
@@ -205,7 +212,8 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
         kind: "course",
         code: chosen.code,
         title: titleOf(chosen.code),
-        label: slot.label,
+        // A course inside a route ("STAT 3011, then STAT 3022") may have no label of its own.
+        label: slot.label ?? slot.alternatives?.requirement ?? null,
         status: chosen.status,
         term: chosen.term,
         ...(chosen.registered ? { registered: true } : {}),
@@ -214,7 +222,7 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
       for (const code of slot.options) claim(code, slot.id);
       return;
     }
-    items.push({
+    const card: FlowCardItem = {
       ...base,
       kind: "card",
       label: slot.label ?? slot.groupLabel,
@@ -228,9 +236,26 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
         const title = titleOf(o.code);
         return title ? [[o.code, title]] : [];
       })),
-    });
+      onChart: [],
+    };
+    items.push(card);
     if (single) for (const code of slot.options) claim(code, slot.id);
+    else for (const option of picked) picks.push({ card, option, label: card.label });
   });
+
+  // Picked options of multi-course cards, after every required course has its box, so a course
+  // that is also required elsewhere keeps that box and its label.
+  for (const { card, option, label } of picks) {
+    card.onChart.push(option.code);
+    if (courseItems.has(baseCode(option.code))) continue;
+    courseItems.add(baseCode(option.code));
+    const id = `${card.id}/${option.code}`;
+    items.push({
+      id, groupId: card.groupId, order: card.order, kind: "course", code: option.code, title: titleOf(option.code), label,
+      status: option.status, term: option.term, ...(option.registered ? { registered: true } : {}), otherOptions: [],
+    });
+    claim(option.code, id);
+  }
 
   const lookup = (code: string) => owner.get(code) ?? owner.get(baseCode(code));
   const nodes = new Map(graph.nodes.map((n) => [n.code, n]));
@@ -280,22 +305,20 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
     }
   }
 
-  // Picked electives: arrows from their prerequisites to the option's row. A prerequisite
-  // already upstream of another one for the same option is left out, so long arrows do not
-  // repeat what the chain already shows. Text-only prerequisites become a note on the row.
-  const upstream = ancestors([...edges.values()]);
-  const drawn = new Set(items.flatMap((i) => (i.kind === "course" ? [baseCode(i.code)] : [])));
+  // Courses not taken yet whose prerequisites are only catalog text (no course on the chart
+  // to draw an arrow from): the text goes in the box's hover text.
+  for (const item of items) {
+    if (item.kind !== "course" || (item.status !== "plan" && item.status !== "none")) continue;
+    if (linksOf(item.code).some((l) => l.item !== item.id)) continue;
+    const text = conditionText(nodes.get(item.code)?.prerequisites ?? nodes.get(baseCode(item.code))?.prerequisites ?? null);
+    if (text) item.needs = text;
+  }
+  // The same text for picked options, for the option drawer.
   for (const card of multiCards) {
     for (const o of card.picked) {
-      // Already a box of its own (CSCI 3081W also counts as writing intensive): its arrows are there.
-      if (drawn.has(baseCode(o.code))) continue;
-      const links = linksOf(o.code).filter((l) => l.item !== card.id);
-      const kept = links.filter((l) => !links.some((m) => m.item !== l.item && upstream(m.item).has(l.item)));
-      for (const l of kept) put({ source: l.item, target: card.id, alternative: l.alternative, concurrent: l.concurrent, targetOption: o.code });
-      if (!links.length) {
-        const text = conditionText(nodes.get(o.code)?.prerequisites ?? null);
-        if (text) card.notes[o.code] = text;
-      }
+      if (linksOf(o.code).some((l) => l.item !== card.id)) continue;
+      const text = conditionText(nodes.get(o.code)?.prerequisites ?? null);
+      if (text) card.notes[o.code] = text;
     }
   }
   return { items, edges: [...edges.values()] };
@@ -334,25 +357,6 @@ export function itemLinks(expr: PrerequisiteExpression, lookup: (code: string) =
     return flat.map((l) => ({ ...l, alternative: true }));
   }
   return null;
-}
-
-/** Every item upstream of a given one, through the edges so far. */
-function ancestors(edges: FlowEdge[]) {
-  const preds = new Map<string, string[]>();
-  for (const e of edges) preds.set(e.target, [...(preds.get(e.target) ?? []), e.source]);
-  const memo = new Map<string, Set<string>>();
-  const up = (id: string): Set<string> => {
-    const known = memo.get(id);
-    if (known) return known;
-    const out = new Set<string>();
-    memo.set(id, out);
-    for (const p of preds.get(id) ?? []) {
-      out.add(p);
-      for (const q of up(p)) out.add(q);
-    }
-    return out;
-  };
-  return up;
 }
 
 /** Free-text conditions in a tree, without the catalog's "Registration requires:" prefix. */

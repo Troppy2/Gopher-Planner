@@ -67,16 +67,18 @@ describe("FlowchartView", () => {
     expect(screen.queryByRole("button", { name: /^CSCI 4061, .*In progress/ })).not.toBeInTheDocument();
   });
 
-  it("opens an elective card to list its options with the picked one first", async () => {
-    const { onOpen } = setup();
-    const card = screen.getByRole("button", { name: /^Technical electives, 23 credits/ });
+  it("draws a picked elective as its own box and lists the rest on the card", async () => {
+    const { onOpen, container } = setup();
+    // CSCI 5521 is planned, so it is a course box with the requirement's name.
+    expect(screen.getByRole("button", { name: /^CSCI 5521, CSCI 5521 title, Fall 2027/ })).toBeInTheDocument();
+    expect(container.querySelector('[data-item="electives/CSCI 5521"]')).not.toBeNull();
+    const card = screen.getByRole("button", { name: /^Technical electives, 23 credits, .*1 on the chart · 1 more/ });
     expect(card).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("button", { name: /^CSCI 5521, Fall 2027/ })).not.toBeInTheDocument();
     await userEvent.click(card);
     expect(card).toHaveAttribute("aria-expanded", "true");
-    const rows = screen.getAllByRole("button", { name: /^CSCI 5(521|801), / });
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["CSCI 5521, Fall 2027", "CSCI 5801, Not planned"]);
-    await userEvent.click(rows[1]);
+    const rows = [...container.querySelectorAll('[data-item="electives"] [data-row]')].map((r) => r.getAttribute("aria-label"));
+    expect(rows).toEqual(["CSCI 5801, Not planned"]);
+    await userEvent.click(screen.getByRole("button", { name: "CSCI 5801, Not planned" }));
     expect(onOpen).toHaveBeenCalledWith("CSCI 5801");
   });
 
@@ -93,7 +95,8 @@ describe("FlowchartView", () => {
     expect(cardRows(container)).toHaveLength(8);
     const height = container.querySelector('[data-item="electives"] .fc-box')!.getAttribute("height");
 
-    await userEvent.click(screen.getByRole("button", { name: "+4 more, show all 12 options" }));
+    // CSCI 5011 is planned and drawn as its own box, so the card lists the other 11.
+    await userEvent.click(screen.getByRole("button", { name: "+3 more, show all 12 options" }));
     const drawer = screen.getByRole("dialog", { name: "Technical electives" });
     // The card on the chart keeps its size; the full list is in the drawer, picked option first.
     expect(cardRows(container)).toHaveLength(8);
@@ -191,18 +194,15 @@ describe("FlowchartView", () => {
   it("spells out text-only prerequisites only for electives still ahead", () => {
     const m = buildFlowModel(treeGraph, [course("CSCI 5801", "done", "Completed")]);
     render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Technical electives,/ }));
-    expect(screen.getByRole("button", { name: /^CSCI 5801, ✓ Done$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^CSCI 5801, CSCI 5801 title, ✓ Completed$/ })).toBeInTheDocument();
   });
 
-  it("points a picked elective's prerequisite at its row and notes text-only prerequisites", () => {
+  it("gives a picked elective's box its own arrows and notes text-only prerequisites", () => {
     const m = buildFlowModel(treeGraph, [course("CSCI 5521", "plan", "Fall 2027"), course("CSCI 5801", "plan", "Spring 2028")]);
     const { container } = render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
-    const edge = () => container.querySelector('[data-edge="algo->electives"]')!;
-    const closed = edge().getAttribute("d");
-    fireEvent.click(screen.getByRole("button", { name: /^Technical electives,/ }));
-    expect(edge().getAttribute("d")).not.toBe(closed);
-    expect(screen.getByRole("button", { name: /^CSCI 5801, Spring 2028, Needs CSci 3081W or grad student/ })).toBeInTheDocument();
+    expect(container.querySelector('[data-edge="algo->electives/CSCI 5521"]')).not.toBeNull();
+    expect(container.querySelector('[data-edge="algo->electives"]')).toBeNull();
+    expect(screen.getByRole("button", { name: /^CSCI 5801, CSCI 5801 title, Spring 2028, Needs CSci 3081W or grad student/ })).toBeInTheDocument();
   });
 
   it("grows to fill a wide screen until the student zooms", async () => {
