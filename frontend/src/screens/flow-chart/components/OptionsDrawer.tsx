@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Drawer } from "@/ui";
 import type { FlowCardItem, OptionState } from "../flowchart/model";
-import { optionStatus } from "../flowchart/text";
+import { REGISTERED, optionStatus } from "../flowchart/text";
 
 /** Above this many options the list gets a filter box. */
 const FILTER_AT = 10;
@@ -30,7 +30,7 @@ export function OptionsDrawer({ card, selected, onClose, onPick, onCloseAutoFocu
   const shown = pickedRows.length + otherRows.length;
 
   const row = (o: OptionState) => {
-    const status = optionStatus(o);
+    const status = [optionStatus(o), o.registered ? REGISTERED : ""].filter(Boolean).join(" · ");
     // Only courses still ahead need their prerequisites spelled out.
     const note = o.status === "plan" ? card.notes[o.code] : undefined;
     const title = card.titles[o.code];

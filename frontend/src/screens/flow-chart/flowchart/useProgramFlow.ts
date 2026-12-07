@@ -19,9 +19,11 @@ export type ProgramFlowState =
  * the plan's courses. `enabled` is false while the Graph tab is hidden, so the
  * Semesters tab never pays for these requests.
  */
-export function useProgramFlow({ major, catalogTerm, courses, enabled }: {
+export function useProgramFlow({ major, catalogTerm, currentTerm, courses, enabled }: {
   major: string | null | undefined;
   catalogTerm: string | null;
+  /** Courses registered for later terms are drawn as planned, not in progress. */
+  currentTerm: string | null;
   courses: Course[];
   enabled: boolean;
 }): ProgramFlowState {
@@ -33,7 +35,7 @@ export function useProgramFlow({ major, catalogTerm, courses, enabled }: {
     enabled: enabled && !!programId && !!catalogTerm,
     staleTime: Infinity,
   });
-  const model = useMemo(() => graphQ.data ? buildFlowModel(graphQ.data, courses) : null, [graphQ.data, courses]);
+  const model = useMemo(() => graphQ.data ? buildFlowModel(graphQ.data, courses, currentTerm) : null, [graphQ.data, courses, currentTerm]);
 
   if (!major) return { kind: "no-major" };
   if (programsQ.error) return { kind: "error", retry: () => void programsQ.refetch() };

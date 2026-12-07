@@ -2,7 +2,7 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useS
 import type { FlowCardItem, FlowCourseItem, FlowEdge, FlowItem, FlowModel, OptionState } from "../flowchart/model";
 import { layoutFlow, assignColumns, type PlacedItem, type Size } from "../flowchart/layout";
 import { chainColors, downstreamItems, edgeKey, upstreamItems } from "../flowchart/chains";
-import { optionStatus, othersText, routesText, statusText, wrap } from "../flowchart/text";
+import { REGISTERED, optionStatus, othersText, routesText, statusText, wrap } from "../flowchart/text";
 import { OptionsDrawer } from "./OptionsDrawer";
 
 /** Zoom controls the screen's toolbar drives. */
@@ -42,7 +42,7 @@ const MAX_SCALE = 2;
 /** Automatic fit only enlarges a chart that is narrower than the screen, up to this much. */
 const MAX_AUTO = 1.3;
 
-interface CourseText { kind: "course"; others: string | null }
+interface CourseText { kind: "course"; others: string | null; registered: boolean }
 interface Row { o: OptionState; note: string[]; full: string | null }
 interface CardText { kind: "card"; w: number; label: string[]; rules: string[]; summary: string; rows: Row[]; hidden: number }
 type ItemText = CourseText | CardText;
@@ -55,7 +55,7 @@ function sortedOptions(card: FlowCardItem) {
 
 function textFor(item: FlowItem, open: boolean): ItemText {
   if (item.kind === "course") {
-    return { kind: "course", others: item.otherOptions.length ? othersText(item.otherOptions.length) : null };
+    return { kind: "course", others: item.otherOptions.length ? othersText(item.otherOptions.length) : null, registered: !!item.registered };
   }
   const options = sortedOptions(item);
   // The rest of a long list opens in a side drawer, so the card never grows past MAX_ROWS.
@@ -96,7 +96,7 @@ function rowTops(t: CardText) {
 }
 
 function sizeOf(t: ItemText): Size {
-  if (t.kind === "course") return { w: W, h: 8 + CODE_H + LINE_H + (t.others ? SMALL_H : 0) + 8 };
+  if (t.kind === "course") return { w: W, h: 8 + CODE_H + LINE_H + (t.registered ? SMALL_H : 0) + (t.others ? SMALL_H : 0) + 8 };
   const { end } = rowTops(t);
   const more = t.hidden > 0 ? ROW_H : 0;
   return { w: t.w, h: t.rows.length ? end + more + 6 : headerHeight(t) };
@@ -377,7 +377,7 @@ function CourseNode({ item, text, size, active, selected, sameTerm, events }: {
 }) {
   const status = statusText(item.status, item.term);
   const tip = courseTooltip(item, sameTerm);
-  const label = [item.code, item.title, status, text.others, routesText(item)].filter(Boolean).join(", ");
+  const label = [item.code, item.title, status, text.registered ? REGISTERED : null, text.others, routesText(item)].filter(Boolean).join(", ");
   let y = 8 + 13;
   const line = (content: ReactNode, cls: string, h: number) => {
     const el = <text key={cls + y} className={cls} x={PAD} y={y}>{content}</text>;
@@ -391,6 +391,7 @@ function CourseNode({ item, text, size, active, selected, sameTerm, events }: {
       <rect className="fc-box" width={size.w} height={size.h} rx={8} />
       {line(item.code, "fc-code", CODE_H)}
       {line(status, "fc-status", LINE_H)}
+      {text.registered && line(REGISTERED, "fc-small", SMALL_H)}
       {text.others && line(text.others, "fc-small", SMALL_H)}
     </g>
   );
@@ -427,7 +428,7 @@ function CardNode({ item, text, size, active, open, selected, unlocked, events, 
         return (
           <g key={r.o.code} className={`fc-row ${r.o.status}${selected === r.o.code ? " selected" : ""}${lit ? " unlocked" : ""}`}
             transform={`translate(0,${tops[i]})`} data-row={r.o.code}
-            aria-label={[r.o.code, s || "Not planned", r.full ? `Needs ${r.full}` : null].filter(Boolean).join(", ")} {...pressable(() => onOpen(r.o.code))}>
+            aria-label={[r.o.code, s || "Not planned", r.o.registered ? REGISTERED : null, r.full ? `Needs ${r.full}` : null].filter(Boolean).join(", ")} {...pressable(() => onOpen(r.o.code))}>
             {r.full && <title>{`Needs ${r.full} (catalog text)`}</title>}
             <rect className="fc-hit" x={4} width={size.w - 8} height={h} rx={4} />
             <text className="fc-row-code" x={PAD} y={16}>{r.o.code}</text>
