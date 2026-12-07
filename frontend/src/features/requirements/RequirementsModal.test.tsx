@@ -133,6 +133,17 @@ it('renders maximum counts, adjustments, Met markers and server warnings', async
   open(); const d=within(await screen.findByRole('dialog'));
   expect(await d.findByText('Up to 1 of these count')).toBeInTheDocument();
   expect(d.getByText('Adjusted: Synthetic waiver applied.')).toBeInTheDocument();
-  expect(d.getByText('Met')).toBeInTheDocument();
+  // A cap is a limit, not a goal: it never claims to be met.
+  expect(d.queryByText('Met')).toBeNull();
   expect(d.getByText(/Some courses don't list which semesters/)).toBeInTheDocument();
+});
+it('marks a rule Met only from completed courses and On track when the plan covers it', async () => {
+  plan.requirementProgress=[n('g','group',null),
+    n('planned','count','g',{options:['TEST 1003'],projectedStatus:'satisfied',projectedEvidence:{...evidence,minCourses:1,matchedCourses:1,matchedCodes:['TEST 1003']}}),
+    n('done','count','g',{options:['TEST 1001'],completedStatus:'satisfied',projectedStatus:'satisfied',projectedEvidence:{...evidence,minCourses:1,matchedCourses:1,matchedCodes:['TEST 1001']}})];
+  open(); const d=within(await screen.findByRole('dialog'));
+  await d.findAllByText('Choose 1 of these 1', { exact: false });
+  const [planned, done]=d.getAllByRole('heading',{level:4});
+  expect(planned).toHaveTextContent('On track'); expect(planned).not.toHaveTextContent('Met');
+  expect(done).toHaveTextContent('Met');
 });

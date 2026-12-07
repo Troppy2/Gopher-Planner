@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, Check, Clock, Lock, Plus } from "lucide-react";
+import { CalendarDays, Check, CircleDashed, Clock, Lock, Plus } from "lucide-react";
 import type { Course } from "@/api/types";
 import { Button, Callout } from "@/ui";
 import { credits } from "@/lib/format";
@@ -96,8 +96,15 @@ export function RequirementNode({ node, root, ...props }: Props) {
   if (node.type === 'any') heading = 'Complete one option';
   if (node.type === 'count') heading = e.minCourses !== undefined ? `Choose ${e.minCourses} of these ${node.options?.length ?? 0}` : `Up to ${e.maxCourses} of these count`;
   if (node.type === 'credits') heading = `Earn ${e.requiredCredits} credits from these courses`;
+  // "Met" only from completed courses; a rule covered by in-progress or planned courses is "On track".
+  // An "up to N" cap is a limit, not a goal, so it never shows a status.
+  const cap = node.type === 'count' && e.minCourses === undefined;
+  const badge = cap ? null
+    : node.completedStatus === 'satisfied' ? <span className="badge b-done"><Check className="ic sm" aria-hidden />Met</span>
+    : node.projectedStatus === 'satisfied' ? <span className="badge b-plan"><CircleDashed className="ic sm" aria-hidden />On track</span>
+    : null;
   return <div className="requirements-rule">
-    {heading && <h4>{heading}{node.projectedStatus === 'satisfied' && <span className="badge b-done"><Check className="ic sm" aria-hidden />Met</span>}</h4>}
+    {heading && <h4>{heading}{badge}</h4>}
     {node.label !== props.groupLabel && node.type !== 'course' && node.type !== 'review' && <p className="muted">{node.label}</p>}
     {node.type === 'count' && e.minCourses !== undefined && <p>{e.matchedCourses} of {e.minCourses} chosen</p>}
     {node.type === 'credits' && <p>{e.matchedCredits} of {e.requiredCredits} credits</p>}
