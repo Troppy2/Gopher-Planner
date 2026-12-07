@@ -184,6 +184,28 @@ def test_any_of_single_courses_is_one_choice(client, make_user, login_as, custom
     assert slot["constraints"] == [{"type": "count", "minCourses": 1, "maxCourses": 1}]
 
 
+def test_any_of_course_lists_is_one_choice_marked_any(client, make_user, login_as, custom_programs):
+    write, base = custom_programs
+    base["courseSets"]["route-a"] = {"codes": ["MATH 1001"], "sourceRef": "synthetic"}
+    base["courseSets"]["route-b"] = {"codes": ["MATH 3001", "TEST 1001"], "sourceRef": "synthetic"}
+    base["groups"][1]["rule"] = {"id": "lin-any", "type": "any", "label": "Linear Algebra", "sourceRef": "synthetic",
+                                 "children": [
+                                     {"id": "o1", "type": "credits", "courseSet": "route-a", "minCredits": 4,
+                                      "sourceRef": "synthetic", "label": "Option 1"},
+                                     {"id": "o2", "type": "credits", "courseSet": "route-b", "minCredits": 8,
+                                      "sourceRef": "synthetic", "label": "Option 2"}]}
+    write(base)
+    login_as(make_user())
+    slot = next(slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math")
+    assert (slot["kind"], slot["match"]) == ("choice", "any")
+    assert [c["summary"] for c in slot["constraints"]] == ["4 credits from MATH 1001", "8 credits from MATH 3001, TEST 1001"]
+
+
+def test_all_of_course_lists_is_not_marked_any(client, make_user, login_as, program_files):
+    login_as(make_user())
+    assert all("match" not in slot for slot in graph(client).json["requirements"])
+
+
 def test_totals_beside_structural_rules_are_not_extra_slots(client, make_user, login_as, custom_programs):
     write, base = custom_programs
     # A total lists every course of its siblings (here MATH 1001 and more), so it only sums them up.

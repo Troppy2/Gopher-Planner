@@ -163,13 +163,20 @@ function shortRule(c: RequirementConstraint) {
  * Header lines for a card: the main rule from its numbers, then each further rule's generated
  * summary ("11 credits must be CSCI"). "At most" caps stay out of the header; see ruleDetails.
  */
-export function ruleLines(constraints: RequirementConstraint[], singlePick: boolean) {
+export function ruleLines(constraints: RequirementConstraint[], singlePick: boolean, match?: "any") {
   if (singlePick) return ["Choose 1"];
+  if (match === "any") return [oneOf(constraints), ...routeLines(constraints)];
   return constraints.flatMap((c, i) => (i === 0 ? [shortRule(c)] : c.cap ? [] : [c.summary ?? c.label ?? shortRule(c)]));
 }
 
+// The first line is all a closed card shows, so it says how many routes there are.
+const oneOf = (constraints: RequirementConstraint[]) => `Choose 1 of ${constraints.length} routes`;
+// Route labels are "Option 1", "Option 2"; the generated summary says what each route needs.
+const routeLines = (constraints: RequirementConstraint[]) => constraints.map((c) => c.summary ?? shortRule(c));
+
 /** Every rule in its official wording, for the hover text. */
-export function ruleDetails(constraints: RequirementConstraint[]) {
+export function ruleDetails(constraints: RequirementConstraint[], match?: "any") {
+  if (match === "any") return [oneOf(constraints), ...routeLines(constraints)];
   return constraints.map((c) => c.label ?? c.summary ?? shortRule(c));
 }
 
@@ -231,8 +238,8 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
       ...base,
       kind: "card",
       label: slot.label ?? slot.groupLabel,
-      rules: ruleLines(slot.constraints, single),
-      details: ruleDetails(slot.constraints),
+      rules: ruleLines(slot.constraints, single, slot.match),
+      details: ruleDetails(slot.constraints, slot.match),
       options,
       picked,
       singlePick: single,
