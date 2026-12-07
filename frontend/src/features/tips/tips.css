@@ -1,0 +1,63 @@
+/* Coach-mark tips: a small card beside the element it explains; a bottom sheet on phones. */
+.tip {
+  position: fixed;
+  z-index: 110;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+  animation: tip-in 180ms var(--ease, ease-out);
+}
+.tip-sheet {
+  left: 12px;
+  right: 12px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  width: auto;
+  max-width: none;
+}
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold-ink);
+}
+.tip-kicker {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tip h2 {
+  margin: 4px 0 4px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.tip p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.tip-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tip-target {
+  outline: 3px solid var(--gold) !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(122, 0, 25, 0.18);
+  transition: outline-color 180ms ease;
+}
+
+@keyframes tip-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip { animation: none; }
+}

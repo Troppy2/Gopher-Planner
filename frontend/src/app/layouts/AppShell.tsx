@@ -29,6 +29,7 @@ import { CourseDrawer } from "@/features/course-detail/CourseDrawer";
 import { RequirementsModal } from "@/features/requirements/RequirementsModal";
 import { UnsavedPlanBar } from "@/features/plan/UnsavedPlanBar";
 import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+import { Coachmarks } from "@/features/tips/Coachmarks";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", Icon: LayoutGrid },
@@ -187,6 +188,7 @@ export function AppShell() {
       <SearchOverlay open={searchOpen} onOpenChange={setSearchOpen} />
       <CourseDrawer />
       <RequirementsModal />
+      <Coachmarks />
     </div>
   );
 }

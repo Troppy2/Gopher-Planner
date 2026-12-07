@@ -13,6 +13,7 @@ import { CourseworkEditor } from "@/features/coursework/CourseworkEditor";
 import { DeleteAccount } from "@/features/account/DeleteAccount";
 import { usePlanDraft } from "@/features/plan/plan.store";
 import { SettingsSkeleton } from "@/features/loading/ScreenSkeletons";
+import { resetTips } from "@/features/tips/tips";
 import "./settings.css";
 
 type Form = Pick<Profile, "name" | "major" | "standing" | "creditLoad" | "graduationTarget">;
@@ -60,6 +61,7 @@ function SettingsForm({ profile, options }: { profile: Profile; options?: Option
   const [saved, setSaved] = useState<Form>(pick(profile));
   const [form, setForm] = useState<Form>(pick(profile));
   const [nameError, setNameError] = useState("");
+  const [tipsReset, setTipsReset] = useState(false);
   const nameRef = useRef<HTMLDivElement>(null);
 
   // Optimistic: the form reads as saved the moment you press Save; a failure rolls it back.
@@ -194,6 +196,13 @@ function SettingsForm({ profile, options }: { profile: Profile; options?: Option
       </form>
 
       <CourseworkEditor />
+
+      <section className="sec surf" aria-labelledby="s-tips">
+        <h2 id="s-tips">Help tips</h2>
+        <p className="muted">Tips explain each screen the first time you open it.</p>
+        <Button variant="ghost" size="sm" onClick={() => { resetTips(); setTipsReset(true); }}>Show tips again</Button>
+        <p className="vh" role="status" aria-live="polite">{tipsReset ? "Tips will show again as you visit each screen." : ""}</p>
+      </section>
 
       <DeleteAccount />
 

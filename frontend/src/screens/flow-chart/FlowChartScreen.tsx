@@ -115,18 +115,19 @@ export default function FlowChartScreen() {
       <div className="pg-head flow-head">
         <h1 className="title">My plan</h1>
         <div className="flow-actions">
-          <Button variant="ghost" size="sm" onClick={() => requirements.open()}>Requirements</Button>
+          <Button variant="ghost" size="sm" data-tip="requirements" onClick={() => requirements.open()}>Requirements</Button>
           {confirmBuild ? <>
             <span className="muted">Replace {pendingCount} unsaved {pendingCount === 1 ? "edit" : "edits"}?</span>
             <Button variant="ghost" size="sm" onClick={() => setConfirmBuild(false)}>Cancel</Button>
             <Button size="sm" onClick={() => { setConfirmBuild(false); void runBuild(); }}>Rebuild</Button>
-          </> : <Button size="sm" disabled={!plan || !profile || needsYear || buildState.isPending}
+          </> : <Button size="sm" data-tip="build" disabled={!plan || !profile || needsYear || buildState.isPending}
             title={needsYear ? "Pick your catalog year first" : undefined}
             onClick={() => pendingCount > 0 ? setConfirmBuild(true) : void runBuild()}>
             <CalendarDays className="ic sm" aria-hidden />Build plan
           </Button>}
           <SegmentedControl<ViewMode>
           label="View"
+          className="flow-view"
           value={view}
           onChange={(v) => setParam("view", v === "graph" ? "graph" : null)}
           options={[
