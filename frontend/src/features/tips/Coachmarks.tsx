@@ -73,6 +73,8 @@ export function Coachmarks({ enabled = import.meta.env.MODE !== "test" }: { enab
       });
     };
     update();
+    // Smooth scrolling and elements sliding back into view settle after a moment.
+    const settle = window.setTimeout(update, 400);
     addEventListener("scroll", update, true);
     addEventListener("resize", update);
     const observer = new MutationObserver(update);
@@ -80,6 +82,7 @@ export function Coachmarks({ enabled = import.meta.env.MODE !== "test" }: { enab
     return () => {
       el.classList.remove("tip-target");
       cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
       removeEventListener("scroll", update, true);
       removeEventListener("resize", update);
       observer.disconnect();
@@ -123,10 +126,18 @@ export function Coachmarks({ enabled = import.meta.env.MODE !== "test" }: { enab
   );
 }
 
-/** Below the element when it fits, else above, else pinned to the bottom right. */
+/** Below the element when it fits, else above, else beside it, else pinned to the bottom right. */
 function place(rect: DOMRect): CSSProperties {
   const left = Math.min(Math.max(GAP, rect.left), innerWidth - CARD_WIDTH - GAP);
+  // Inside a drawer docked on the right: sit beside the drawer, not over its header.
+  if (rect.left > innerWidth / 2 && rect.left > CARD_WIDTH + 2 * GAP) {
+    return { top: Math.min(Math.max(rect.top, 88), innerHeight - 260), left: rect.left - CARD_WIDTH - 2 * GAP };
+  }
   if (innerHeight - rect.bottom > 220) return { top: rect.bottom + GAP, left };
   if (rect.top > 260) return { bottom: innerHeight - rect.top + GAP, left };
+  // A tall element: sit level with its visible top, on whichever side has room.
+  const top = Math.min(Math.max(rect.top, 88), innerHeight - 260);
+  if (innerWidth - rect.right > CARD_WIDTH + 2 * GAP) return { top, left: rect.right + GAP };
+  if (rect.left > CARD_WIDTH + 2 * GAP) return { top, left: rect.left - CARD_WIDTH - GAP };
   return { bottom: 96, right: 24 };
 }
