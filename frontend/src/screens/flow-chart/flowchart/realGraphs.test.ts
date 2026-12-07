@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { ProgramGraph } from "@/api/types";
 import { buildFlowModel, type FlowCardItem, type FlowCourseItem, type FlowModel } from "./model";
 import { course } from "./fixtures";
+import { assignColumns } from "./layout";
 import csBa from "./real-graphs/computer-science-ba--fall-2026.json";
 import csBs from "./real-graphs/computer-science-bs--fall-2026.json";
 import statBs from "./real-graphs/statistical-science-bs--fall-2026.json";
@@ -32,6 +33,7 @@ const box = (m: FlowModel, code: string) => {
   expect(found, `${code} is drawn once`).toHaveLength(1);
   return found[0];
 };
+const column = (m: FlowModel, code: string) => assignColumns(m.items, m.edges).get(box(m, code).id)!;
 const codes = (m: FlowModel) => m.items.flatMap((i) => (i.kind === "course" ? [i.code] : []));
 const arrow = (m: FlowModel, from: string, to: string) =>
   m.edges.some((e) => e.source === box(m, from).id && e.target === box(m, to).id);
@@ -49,6 +51,11 @@ describe("Computer Science B.A.", () => {
   it("draws the Statistics substitution the student is registered for, not STAT 3021", () => {
     expect(box(m, "STAT 5101")).toMatchObject({ status: "plan", term: "Spring 2027", registered: true });
     expect(codes(m)).not.toContain("STAT 3021");
+  });
+
+  it("places STAT 5101 (text-only prerequisites) after this term's courses, not in column 0", () => {
+    expect(column(m, "STAT 5101")).toBeGreaterThan(column(m, "MATH 2243"));
+    expect(column(m, "STAT 5101")).toBeGreaterThan(column(m, "CSCI 2021"));
   });
 
   it("shows next-term courses as registered, this term's as in progress", () => {
@@ -100,8 +107,10 @@ describe("Statistical Science B.S.", () => {
     expect(core.onChart).toEqual(expect.arrayContaining(["STAT 3032", "STAT 3701", "STAT 4051", "STAT 5101", "STAT 5102"]));
   });
 
-  it("spells out the capstone's text-only prerequisites", () => {
-    expect(box(m, "STAT 4893W").needs).toMatch(/Stat 4051/);
+  it("spells out the capstone's text-only prerequisites and places it after earlier terms", () => {
+    const capstone = buildFlowModel(statBs as unknown as ProgramGraph, [...plan, course("STAT 4893W", "plan", "Spring 2029")], CURRENT);
+    expect(box(capstone, "STAT 4893W").needs).toMatch(/Stat 4051/);
+    expect(column(capstone, "STAT 4893W")).toBeGreaterThan(column(capstone, "STAT 4051"));
   });
 
   it("has arrows, unlike before the fix", () => {

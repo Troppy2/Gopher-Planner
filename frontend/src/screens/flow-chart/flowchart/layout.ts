@@ -28,31 +28,67 @@ export interface LayoutOptions {
 /** Cards that need several courses sit in their own last column, after every chain. */
 const isTail = (item: FlowItem) => item.kind === "card" && !item.singlePick;
 
+const SEASONS: Record<string, number> = { Spring: 0, Summer: 1, Fall: 2 };
+
+/** Sort key of a term ("Fall 2026"); completed courses come before every term. */
+function termKey(item: FlowItem): number | null {
+  if (item.kind !== "course") return null;
+  if (item.status === "done") return -1;
+  const m = item.term?.match(/^(Spring|Summer|Fall)\s+(\d{4})$/);
+  return m ? Number(m[2]) * 3 + SEASONS[m[1]] : null;
+}
+
 /**
  * Longest-path layering: a course with no prerequisites on the chart is in column 0, and
  * every other item sits one column right of its furthest prerequisite. A concurrent
  * prerequisite only keeps the item from sitting left of it. Edges that would close a cycle
  * are ignored so bad data cannot hang the layout.
+ *
+ * A course the student has planned or is taking, with no arrow into it (its prerequisites are
+ * only catalog text, or outside the program), would otherwise sit in column 0 and look like a
+ * first course. It is placed at least one column right of every course in an earlier term
+ * (other such courses included), and the columns are worked out again so arrows out of it
+ * still point right.
  */
 export function assignColumns(items: FlowItem[], edges: FlowEdge[]) {
   const preds = new Map<string, FlowEdge[]>(items.map((i) => [i.id, []]));
   for (const e of edges) preds.get(e.target)?.push(e);
-  const col = new Map<string, number>();
-  const visiting = new Set<string>();
-  const visit = (id: string): number => {
-    const known = col.get(id);
-    if (known != null) return known;
-    visiting.add(id);
-    let c = 0;
-    for (const e of preds.get(id) ?? []) {
-      if (!visiting.has(e.source) && preds.has(e.source)) c = Math.max(c, visit(e.source) + (e.concurrent ? 0 : 1));
-    }
-    visiting.delete(id);
-    col.set(id, c);
-    return c;
+  const layer = (floor: Map<string, number>) => {
+    const col = new Map<string, number>();
+    const visiting = new Set<string>();
+    const visit = (id: string): number => {
+      const known = col.get(id);
+      if (known != null) return known;
+      visiting.add(id);
+      let c = floor.get(id) ?? 0;
+      for (const e of preds.get(id) ?? []) {
+        if (!visiting.has(e.source) && preds.has(e.source)) c = Math.max(c, visit(e.source) + (e.concurrent ? 0 : 1));
+      }
+      visiting.delete(id);
+      col.set(id, c);
+      return c;
+    };
+    for (const i of body) visit(i.id);
+    return col;
   };
   const body = items.filter((i) => !isTail(i));
-  for (const i of body) visit(i.id);
+  let col = layer(new Map());
+
+  const floating = body.filter((i) => i.kind === "course" && i.status !== "done" && termKey(i) != null
+    && !(preds.get(i.id) ?? []).some((e) => preds.has(e.source)));
+  // Floors only grow, and moving one course can move later ones, so repeat until nothing moves.
+  const dated = body.filter((i) => termKey(i) != null);
+  for (let round = 0; floating.length && round < body.length; round++) {
+    const floor = new Map(floating.map((f) => {
+      const earlier = dated.filter((i) => i !== f && termKey(i)! < termKey(f)!).map((i) => col.get(i.id) ?? 0);
+      return [f.id, earlier.length ? Math.max(...earlier) + 1 : 0];
+    }));
+    const next = layer(floor);
+    const moved = body.some((i) => next.get(i.id) !== col.get(i.id));
+    col = next;
+    if (!moved) break;
+  }
+
   const last = Math.max(-1, ...body.map((i) => col.get(i.id) ?? 0));
   for (const i of items) if (isTail(i)) col.set(i.id, last + 1);
   return col;
