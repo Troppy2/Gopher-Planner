@@ -44,6 +44,11 @@ function termKey(item: FlowItem): number | null {
  * prerequisite only keeps the item from sitting left of it. Edges that would close a cycle
  * are ignored so bad data cannot hang the layout.
  *
+ * A "one of these" prerequisite group needs only one of its courses, so it counts once: the
+ * earliest of the options the student has taken, is taking or has planned, or the earliest
+ * option when they have none of them (STAT 5401 needs STAT 3032 or STAT 5102 or ...; a
+ * student taking STAT 3032 does not wait for STAT 5102).
+ *
  * A course the student has planned or is taking, with no arrow into it (its prerequisites are
  * only catalog text, or outside the program), would otherwise sit in column 0 and look like a
  * first course. It is placed at least one column right of every course in an earlier term
@@ -53,6 +58,11 @@ function termKey(item: FlowItem): number | null {
 export function assignColumns(items: FlowItem[], edges: FlowEdge[]) {
   const preds = new Map<string, FlowEdge[]>(items.map((i) => [i.id, []]));
   for (const e of edges) preds.get(e.target)?.push(e);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const picked = (id: string) => {
+    const i = byId.get(id);
+    return i?.kind === "course" ? i.status !== "none" : !!i && i.picked.length > 0;
+  };
   const layer = (floor: Map<string, number>) => {
     const col = new Map<string, number>();
     const visiting = new Set<string>();
@@ -61,8 +71,16 @@ export function assignColumns(items: FlowItem[], edges: FlowEdge[]) {
       if (known != null) return known;
       visiting.add(id);
       let c = floor.get(id) ?? 0;
+      const after = (e: FlowEdge) => visit(e.source) + (e.concurrent ? 0 : 1);
+      const groups = new Map<string, FlowEdge[]>();
       for (const e of preds.get(id) ?? []) {
-        if (!visiting.has(e.source) && preds.has(e.source)) c = Math.max(c, visit(e.source) + (e.concurrent ? 0 : 1));
+        if (visiting.has(e.source) || !preds.has(e.source)) continue;
+        if (e.alternative && e.choice) groups.set(e.choice, [...(groups.get(e.choice) ?? []), e]);
+        else c = Math.max(c, after(e));
+      }
+      for (const group of groups.values()) {
+        const taken = group.filter((e) => picked(e.source));
+        c = Math.max(c, Math.min(...(taken.length ? taken : group).map(after)));
       }
       visiting.delete(id);
       col.set(id, c);

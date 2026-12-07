@@ -1,6 +1,6 @@
 import type { ProgramGraph, RequirementConstraint, RequirementSlot } from "@/api/types";
 import { describe, expect, it } from "vitest";
-import { baseCode, buildFlowModel, chooseRoutes, conditionText, isSinglePick, ruleDetails, ruleLines } from "./model";
+import { baseCode, buildFlowModel, chooseRoutes, conditionText, isSinglePick, itemLinks, ruleDetails, ruleLines } from "./model";
 import type { FlowCardItem, FlowCourseItem } from "./model";
 import { course, graph, treeGraph } from "./fixtures";
 
@@ -202,6 +202,28 @@ describe("buildFlowModel with prerequisite trees", () => {
   it("reads condition text without the catalog prefix", () => {
     expect(conditionText({ type: "condition", text: "Registration requires: X" })).toBe("X");
     expect(conditionText(null)).toBeNull();
+  });
+});
+
+describe("itemLinks choice groups", () => {
+  const lookup = (code: string) => ({ "STAT 3032": "a", "STAT 5102": "b", "STAT 4051": "c", "MATH 2243": "d" } as Record<string, string>)[code];
+  const c = (course_code: string) => ({ type: "course", course_code }) as never;
+
+  it("marks every option of a \"one of\" group with the same group", () => {
+    const links = itemLinks({ type: "all_of", requirements: [c("MATH 2243"), { type: "any_of", requirements: [c("STAT 3032"), c("STAT 5102"), c("STAT 9999")] }] } as never, lookup)!;
+    expect(links).toEqual([
+      { item: "d", alternative: false, concurrent: false },
+      { item: "a", alternative: true, concurrent: false, choice: "0.1" },
+      { item: "b", alternative: true, concurrent: false, choice: "0.1" },
+    ]);
+  });
+
+  it("gives two separate groups different ids", () => {
+    const links = itemLinks({ type: "all_of", requirements: [
+      { type: "any_of", requirements: [c("STAT 3032"), c("STAT 5102")] },
+      { type: "any_of", requirements: [c("STAT 4051"), c("MATH 2243")] },
+    ] } as never, lookup)!;
+    expect(new Set(links.map((l) => l.choice))).toEqual(new Set(["0.0", "0.1"]));
   });
 });
 

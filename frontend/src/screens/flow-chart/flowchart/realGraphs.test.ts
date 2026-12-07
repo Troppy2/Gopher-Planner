@@ -113,6 +113,11 @@ describe("Statistical Science B.S.", () => {
     expect(column(capstone, "STAT 4893W")).toBeGreaterThan(column(capstone, "STAT 4051"));
   });
 
+  it("places STAT 5401 after STAT 3032, one of its options, not after STAT 5102", () => {
+    const m5401 = buildFlowModel(statBs as unknown as ProgramGraph, [...plan, course("STAT 5401", "plan", "Fall 2027")], CURRENT);
+    expect(column(m5401, "STAT 5401")).toBeLessThanOrEqual(column(m5401, "STAT 5102"));
+  });
+
   it("has arrows, unlike before the fix", () => {
     expect(m.edges.length).toBeGreaterThan(5);
   });
