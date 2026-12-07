@@ -29,7 +29,7 @@ export default function FlowChartScreen() {
   const canHover = useMediaQuery("(hover: hover)");
   const graph = useRef<FlowchartControls>(null);
   const buildRequested = useRef(false);
-  const flow = useProgramFlow({ major: profile?.major, catalogTerm, courses, enabled: view === "graph" && !!plan && !!profile });
+  const flow = useProgramFlow({ major: profile?.major, catalogTerm, currentTerm: plan?.currentTerm ?? null, courses, enabled: view === "graph" && !!plan && !!profile });
 
   const setParam = (key: string, value: string | null) => {
     setParams(

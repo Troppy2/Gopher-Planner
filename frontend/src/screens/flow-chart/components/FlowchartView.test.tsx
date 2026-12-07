@@ -60,6 +60,13 @@ describe("FlowchartView", () => {
     expect(onOpen).toHaveBeenLastCalledWith("CSCI 4061");
   });
 
+  it("labels a course registered for a later term as Registered, not In progress", () => {
+    const m = buildFlowModel(graph, [course("CSCI 4061", "prog", "Spring 2027")], "Fall 2026");
+    render(<FlowchartView model={m} selected={null} onOpen={() => {}} />);
+    expect(screen.getByRole("button", { name: /^CSCI 4061, .*Spring 2027, Registered/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^CSCI 4061, .*In progress/ })).not.toBeInTheDocument();
+  });
+
   it("opens an elective card to list its options with the picked one first", async () => {
     const { onOpen } = setup();
     const card = screen.getByRole("button", { name: /^Technical electives, 23 credits/ });

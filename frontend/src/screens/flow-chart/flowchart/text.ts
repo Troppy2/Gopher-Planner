@@ -42,6 +42,9 @@ export function statusText(status: FlowStatus, term: string | null) {
   return "Not planned";
 }
 
+/** Extra line for a course registered for a later term (APAS "FT"). */
+export const REGISTERED = "Registered";
+
 /** Short status for an option row inside a card. */
 export function optionStatus(o: OptionState) {
   if (o.status === "done") return "✓ Done";

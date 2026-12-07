@@ -45,6 +45,21 @@ describe("buildFlowModel", () => {
     expect((items.get("arch") as FlowCourseItem).status).toBe("done");
   });
 
+  it("draws a course registered for a later term (APAS FT) as planned, not in progress", () => {
+    const courses = [
+      course("CSCI 2021", "prog", "Fall 2026"),
+      course("CSCI 4061", "prog", "Spring 2027"),
+      course("CSCI 5521", "prog", "Spring 2027"),
+    ];
+    const items = byId(buildFlowModel(graph, courses, "Fall 2026").items);
+    expect(items.get("arch")).toMatchObject({ status: "prog", term: "Fall 2026" });
+    expect((items.get("arch") as FlowCourseItem).registered).toBeUndefined();
+    expect(items.get("os")).toMatchObject({ status: "plan", term: "Spring 2027", registered: true });
+    expect((items.get("electives") as FlowCardItem).picked).toEqual([{ code: "CSCI 5521", status: "plan", term: "Spring 2027", registered: true }]);
+    // Without the current term (older callers), the API status is kept.
+    expect(byId(buildFlowModel(graph, courses).items).get("os")).toMatchObject({ status: "prog" });
+  });
+
   it("lists picked electives on the card and gives the card no edges", () => {
     const model = buildFlowModel(graph, [course("CSCI 5521", "plan", "Fall 2027")]);
     const card = byId(model.items).get("electives") as FlowCardItem;

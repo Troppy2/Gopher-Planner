@@ -7,6 +7,8 @@ export interface OptionState {
   code: string;
   status: FlowStatus;
   term: TermId | null;
+  /** Registered for a later term (APAS "FT"). The API calls it in progress; the chart draws it as planned. */
+  registered?: boolean;
 }
 
 interface ItemBase {
@@ -26,6 +28,8 @@ export interface FlowCourseItem extends ItemBase {
   label: string | null;
   status: FlowStatus;
   term: TermId | null;
+  /** Registered for a later term; drawn as planned with a "Registered" line. */
+  registered?: boolean;
   /** Other courses that would satisfy the same requirement. Honors twins are not listed. */
   otherOptions: string[];
 }
@@ -78,13 +82,21 @@ export const baseCode = (code: string) => code.replace(/(\d{4}[A-Z]?)H$/, "$1");
  */
 const sameCourseKey = (code: string) => baseCode(code).split(" ").pop() ?? code;
 
-/** The student's status for every course in their plan, keeping the most advanced one. */
-export function statusIndex(courses: Course[]) {
+/**
+ * The student's status for every course in their plan, keeping the most advanced one.
+ * The API marks a course registered for a later term (APAS "FT") as in progress with that
+ * term; only the current term is really in progress, so the rest count as planned.
+ */
+export function statusIndex(courses: Course[], currentTerm: TermId | null = null) {
   const out = new Map<string, OptionState>();
   for (const c of courses) {
-    const status: FlowStatus = c.status === "done" || c.status === "prog" || c.status === "plan" ? c.status : "none";
+    let status: FlowStatus = c.status === "done" || c.status === "prog" || c.status === "plan" ? c.status : "none";
+    const registered = status === "prog" && !!currentTerm && !!c.term && c.term !== currentTerm;
+    if (registered) status = "plan";
     const prev = out.get(c.code);
-    if (!prev || RANK[status] > RANK[prev.status]) out.set(c.code, { code: c.code, status, term: status === "none" ? null : c.term });
+    if (!prev || RANK[status] > RANK[prev.status]) {
+      out.set(c.code, { code: c.code, status, term: status === "none" ? null : c.term, ...(registered ? { registered } : {}) });
+    }
   }
   return out;
 }
@@ -133,8 +145,8 @@ export function ruleDetails(constraints: RequirementConstraint[]) {
  * Prerequisite edges are mapped from course codes onto those items. Cards that need several
  * courses (electives) take no edges, because linking every option would bury the chart.
  */
-export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowModel {
-  const status = statusIndex(courses);
+export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTerm: TermId | null = null): FlowModel {
+  const status = statusIndex(courses, currentTerm);
   const titles = new Map(graph.nodes.map((n) => [n.code, n.title]));
   const titleOf = (code: string) => titles.get(code) ?? titles.get(baseCode(code)) ?? null;
   const stateOf = (code: string): OptionState => status.get(code) ?? status.get(baseCode(code)) ?? { code, status: "none", term: null };
@@ -167,6 +179,7 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowMode
         label: slot.label,
         status: chosen.status,
         term: chosen.term,
+        ...(chosen.registered ? { registered: true } : {}),
         otherOptions: distinct.filter((code) => sameCourseKey(code) !== sameCourseKey(chosen.code)),
       });
       for (const code of slot.options) claim(code, slot.id);
