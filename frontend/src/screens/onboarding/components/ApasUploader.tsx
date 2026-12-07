@@ -5,6 +5,7 @@ import type { Transcript } from "@/api/types";
 import { Button, Callout, Dropzone, Spinner } from "@/ui";
 import { useOnboarding } from "../onboarding.store";
 import { toManualCourse } from "../coursework";
+import { ApasHelp } from "./ApasHelp";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const sizeLabel = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
@@ -52,7 +53,10 @@ export function ApasUploader({ transcript, transcriptError, onManual }: Props) {
   return (
     <div className="panel surf">
       {!upload ? (
-        <Dropzone title="Drop your APAS PDF here" hint="PDF only, up to 10 MB. Exported and scanned PDFs both work." accept="application/pdf,.pdf" onFile={start} />
+        <>
+          <ApasHelp />
+          <Dropzone title="Drop your APAS PDF here" hint="PDF only, up to 10 MB. Exported and scanned PDFs both work." accept="application/pdf,.pdf" onFile={start} />
+        </>
       ) : (
         <div className="upfile">
           <div className="upfile-row">

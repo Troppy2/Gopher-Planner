@@ -220,3 +220,58 @@
   padding: 0;
   margin: 0;
 }
+
+/* APAS help: a clear card above the dropzone, and numbered steps in its dialog. */
+.apas-help {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--gold);
+  border-left: 4px solid var(--gold);
+  border-radius: var(--radius);
+  background: #fffaeb;
+}
+.apas-help-icon {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  color: var(--gold-ink);
+}
+.apas-help-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.apas-help > .btn { flex: 0 0 auto; }
+@media (max-width: 520px) {
+  .apas-help { flex-wrap: wrap; }
+  .apas-help > .btn { width: 100%; }
+}
+.apas-help-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 var(--s4);
+  padding-left: 22px;
+  line-height: 1.5;
+}
+.apas-help-steps a,
+.apas-help-stuck a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.apas-help-stuck {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: var(--surface-page);
+  line-height: 1.5;
+}
+.apas-help-stuck ul {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
