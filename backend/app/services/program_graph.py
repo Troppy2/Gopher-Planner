@@ -186,8 +186,11 @@ def requirement_slots(program):
     courses with its count and credit constraints (``kind: "choice"``). Where a rule offers
     whole alternative routes (an ``any`` over sequences), the preferred route is shown and
     the others are named in ``alternatives``, so the chart never guesses which route a
-    student took. Totals placed beside structural rules in an ``all`` summarize their
-    siblings and are not repeated as slots. Review notes are not slots.
+    student took. A count or credit rule placed beside structural rules in an ``all`` is a
+    total that summarizes its siblings, and is not repeated as a slot, only when its list holds
+    every course of those siblings; otherwise it is a requirement of its own (Statistics BS
+    "Calculus" beside "Linear Algebra"). Caps ("at most") are never slots. Review notes are not
+    slots.
 
     Every route of an ``any`` is listed. Each slot under a route carries ``routes``: the path of
     ``{"group", "route", "preferred"}`` choices that lead to it, outermost first, so the chart
@@ -204,6 +207,21 @@ def requirement_slots(program):
                 if code not in codes:
                     codes.append(code)
         return codes
+
+    def rule_codes(rule):
+        codes = set(sets.get(rule.get("courseSet"), {}).get("codes", [])) if _is_set_rule(rule) else set()
+        if rule["type"] == "course":
+            codes.add(rule["code"])
+        for child in rule.get("children", []):
+            codes |= rule_codes(child)
+        return codes
+
+    def is_total(rule, structural):
+        """A set rule that only sums up its structural siblings, or caps them."""
+        if rule.get("minCourses") is None and rule.get("minCredits") is None:
+            return True
+        covered = set().union(*(rule_codes(child) for child in structural))
+        return bool(covered) and covered <= rule_codes(rule)
 
     def described(rule):
         return {**_constraint(rule), **constraint_summary(rule, set_codes([rule]))}
@@ -249,7 +267,9 @@ def requirement_slots(program):
                 alternatives, path)
         else:
             structural = [child for child in children if not _is_set_rule(child)]
-            for child in structural or children:
+            for child in children:
+                if structural and _is_set_rule(child) and is_total(child, structural):
+                    continue
                 walk(child, group, label, alternatives, path=path)
 
     for group in program["groups"]:

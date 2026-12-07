@@ -186,12 +186,37 @@ def test_any_of_single_courses_is_one_choice(client, make_user, login_as, custom
 
 def test_totals_beside_structural_rules_are_not_extra_slots(client, make_user, login_as, custom_programs):
     write, base = custom_programs
+    # A total lists every course of its siblings (here MATH 1001 and more), so it only sums them up.
+    base["courseSets"]["math-total"] = {"codes": ["MATH 1001", "MATH 3001"], "sourceRef": "synthetic"}
     base["groups"][1]["rule"]["children"].append(
-        {"id": "math-total", "type": "credits", "courseSet": "math-electives", "minCredits": 4, "sourceRef": "synthetic"})
+        {"id": "math-total", "type": "credits", "courseSet": "math-total", "minCredits": 4, "sourceRef": "synthetic"})
+    # A cap is a limit, not a requirement.
+    base["groups"][1]["rule"]["children"].append(
+        {"id": "math-cap", "type": "count", "courseSet": "math-electives", "maxCourses": 1, "sourceRef": "synthetic"})
     write(base)
     login_as(make_user())
     math = [slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math"]
     assert [slot["options"] for slot in math] == [["MATH 1001"]]
+
+
+def test_a_list_requirement_beside_structural_rules_is_kept(client, make_user, login_as, custom_programs):
+    """Statistics BS Foundation Courses: "Calculus" (credits from a list) sits beside the structural
+    "Linear Algebra" choice and covers none of its courses, so it is a requirement, not a total."""
+    write, base = custom_programs
+    base["groups"][1]["rule"]["children"] = [
+        {"id": "calculus", "type": "credits", "courseSet": "math-electives", "minCredits": 4, "label": "Calculus",
+         "sourceRef": "synthetic"},
+        {"id": "lin-alg", "type": "any", "label": "Linear Algebra", "sourceRef": "synthetic", "children": [
+            {"id": "la-1", "type": "course", "code": "MATH 1001", "sourceRef": "synthetic"},
+            {"id": "la-2", "type": "all", "allowReuse": False, "label": "Sequence", "sourceRef": "synthetic", "children": [
+                {"id": "la-2a", "type": "course", "code": "TEST 1001", "sourceRef": "synthetic"},
+                {"id": "la-2b", "type": "course", "code": "TEST 1002", "sourceRef": "synthetic"}]}]},
+    ]
+    write(base)
+    login_as(make_user())
+    math = [slot for slot in graph(client).json["requirements"] if slot["groupId"] == "math"]
+    assert [(slot["label"], slot["options"]) for slot in math][0] == ("Calculus", ["MATH 3001"])
+    assert [slot["options"] for slot in math[1:]] == [["MATH 1001"], ["TEST 1001"], ["TEST 1002"]]
 
 
 def test_concurrent_prerequisites_are_marked(client, make_user, login_as, custom_programs):
