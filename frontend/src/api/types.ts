@@ -317,6 +317,8 @@ export interface RequirementSlot {
    * draws one route per choice (see chooseRoutes in the flow-chart model).
    */
   routes?: RouteStep[];
+  /** "any": each constraint is a separate way to finish, and one of them is enough. */
+  match?: "any";
 }
 
 export interface RouteStep {

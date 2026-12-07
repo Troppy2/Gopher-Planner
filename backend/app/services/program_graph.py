@@ -196,6 +196,9 @@ def requirement_slots(program):
     ``{"group", "route", "preferred"}`` choices that lead to it, outermost first, so the chart
     can draw the route the student is actually on and drop the others. ``alternatives`` names
     the routes of the innermost choice for the hover text.
+
+    An ``any`` over course lists stays one choice marked ``match: "any"``, because any one of
+    its lists is enough.
     """
     sets = program["courseSets"]
     slots = []
@@ -226,7 +229,7 @@ def requirement_slots(program):
     def described(rule):
         return {**_constraint(rule), **constraint_summary(rule, set_codes([rule]))}
 
-    def add(rule, group, label, kind, options, constraints, alternatives, path):
+    def add(rule, group, label, kind, options, constraints, alternatives, path, match=None):
         slot = {"id": rule["id"], "groupId": group["id"], "groupLabel": group["label"],
                 "category": group.get("category"), "label": label, "kind": kind,
                 "options": options, "constraints": constraints}
@@ -234,6 +237,8 @@ def requirement_slots(program):
             slot["alternatives"] = alternatives
         if path:
             slot["routes"] = list(path)
+        if match:
+            slot["match"] = match
         slots.append(slot)
 
     def walk(rule, group, label, alternatives, own_label=True, path=()):
@@ -257,8 +262,10 @@ def requirement_slots(program):
                 walk(child, group, label, {"requirement": label, "shown": names[index], "others": others},
                      own_label=False, path=(*path, step))
         elif set_like and all(_is_set_rule(child) for child in children):
+            # In an ``any`` each list is a separate way to finish; in an ``all`` every list applies.
+            match = "any" if rule["type"] == "any" and len(children) > 1 else None
             add(rule, group, label, "choice", set_codes(children), [described(child) for child in children],
-                alternatives, path)
+                alternatives, path, match)
         elif set_like and len(children) == 1:
             add(children[0], group, label, "course", [children[0]["code"]], [], alternatives, path)
         elif set_like:

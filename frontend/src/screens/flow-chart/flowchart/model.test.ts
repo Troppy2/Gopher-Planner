@@ -119,6 +119,16 @@ describe("rules", () => {
     expect(ruleDetails(rules)).toEqual(["23 credits of technical electives", "11 of those credits with a CSCI designator", "At most 2 GDES and PDES courses"]);
   });
 
+  it("lists each route of an any-of rule as an alternative", () => {
+    const routes: RequirementConstraint[] = [
+      { type: "credits", minCredits: 4, label: "Option 1", summary: "4 credits from MATH 2142, CSCI 2033" },
+      { type: "credits", minCredits: 8, label: "Option 2", summary: "8 credits from MATH 2243, MATH 4242" },
+    ];
+    const lines = ["Choose 1 of 2 routes", "4 credits from MATH 2142, CSCI 2033", "8 credits from MATH 2243, MATH 4242"];
+    expect(ruleLines(routes, false, "any")).toEqual(lines);
+    expect(ruleDetails(routes, "any")).toEqual(lines);
+  });
+
   it("writes short rule lines", () => {
     expect(ruleLines([{ type: "count", minCourses: 1 }], false)).toEqual(["Choose at least 1"]);
     expect(ruleLines([{ type: "credits", minCredits: 1 }], false)).toEqual(["1 credit"]);
