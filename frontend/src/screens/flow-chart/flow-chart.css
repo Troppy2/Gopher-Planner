@@ -364,3 +364,81 @@
     max-height: 460px;
   }
 }
+
+/* Full option list of a requirement card, in the side drawer (issue #49). */
+.fc-opt-summary {
+  color: var(--muted);
+}
+.fc-opt-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-weight: 600;
+}
+.fc-opt-group h3 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 var(--s1);
+}
+.fc-opt-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.fc-opt-list li + li {
+  border-top: 1px solid var(--border);
+}
+.fc-opt {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fc-opt:hover {
+  background: var(--surface-hover);
+}
+.fc-opt:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: -2px;
+}
+.fc-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fc-opt-code {
+  font-weight: 600;
+}
+.fc-opt.done .fc-opt-code,
+.fc-opt.prog .fc-opt-code,
+.fc-opt.plan .fc-opt-code {
+  font-weight: 700;
+}
+.fc-opt.selected .fc-opt-code {
+  text-decoration: underline;
+}
+.fc-opt-title,
+.fc-opt-note,
+.fc-opt-status {
+  font-size: 13px;
+  color: var(--muted);
+}
+.fc-opt-status {
+  flex: none;
+  white-space: nowrap;
+}

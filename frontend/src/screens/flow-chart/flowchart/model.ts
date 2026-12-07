@@ -45,6 +45,8 @@ export interface FlowCardItem extends ItemBase {
   singlePick: boolean;
   /** Catalog prerequisite text for picked options whose prerequisites cannot be drawn as arrows. */
   notes: Record<string, string>;
+  /** Course titles of the options, for the full option list. Options without a known title are left out. */
+  titles: Record<string, string>;
 }
 
 export type FlowItem = FlowCourseItem | FlowCardItem;
@@ -134,6 +136,7 @@ export function ruleDetails(constraints: RequirementConstraint[]) {
 export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowModel {
   const status = statusIndex(courses);
   const titles = new Map(graph.nodes.map((n) => [n.code, n.title]));
+  const titleOf = (code: string) => titles.get(code) ?? titles.get(baseCode(code)) ?? null;
   const stateOf = (code: string): OptionState => status.get(code) ?? status.get(baseCode(code)) ?? { code, status: "none", term: null };
   const items: FlowItem[] = [];
   const owner = new Map<string, string>();
@@ -160,7 +163,7 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowMode
         ...base,
         kind: "course",
         code: chosen.code,
-        title: titles.get(chosen.code) ?? titles.get(baseCode(chosen.code)) ?? null,
+        title: titleOf(chosen.code),
         label: slot.label,
         status: chosen.status,
         term: chosen.term,
@@ -179,6 +182,10 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[]): FlowMode
       picked,
       singlePick: single,
       notes: {},
+      titles: Object.fromEntries(options.flatMap((o) => {
+        const title = titleOf(o.code);
+        return title ? [[o.code, title]] : [];
+      })),
     });
     if (single) for (const code of slot.options) claim(code, slot.id);
   });
