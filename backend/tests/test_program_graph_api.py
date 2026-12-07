@@ -125,6 +125,7 @@ def test_graph_lists_requirements_as_courses_and_choices(client, make_user, logi
     assert [(slot["groupId"], slot["kind"], slot["options"]) for slot in slots] == [
         ("core", "course", ["TEST 1001"]),
         ("core", "course", ["TEST 1002"]),
+        ("core", "course", ["TEST 1003"]),
         ("math", "course", ["MATH 1001"]),
         ("electives", "choice", ["TEST 3001", "TEST 3002", "TEST 3003", "MATH 3001", "TEST 3900", "TEST 3901"]),
     ]
@@ -145,22 +146,30 @@ def test_graph_lists_requirements_as_courses_and_choices(client, make_user, logi
     assert all(slot["groupId"] != "libed" for slot in slots)
 
 
-def test_alternative_routes_show_the_first_and_name_the_rest(client, make_user, login_as, program_files):
+def test_every_alternative_route_is_listed_and_tagged(client, make_user, login_as, program_files):
+    """The chart draws the route the student is on, so it needs every route, not only the first."""
     login_as(make_user())
-    first = graph(client).json["requirements"][0]
-    assert first["alternatives"] == {"requirement": "Synthetic core", "shown": "Sequence A",
-                                     "others": ["Substitution route"]}
-    assert "TEST 1003" not in [code for slot in graph(client).json["requirements"] for code in slot["options"]]
+    slots = {slot["options"][0]: slot for slot in graph(client).json["requirements"] if slot["groupId"] == "core"}
+    assert slots["TEST 1001"]["alternatives"] == {"requirement": "Synthetic core", "shown": "Sequence A",
+                                                  "others": ["Substitution route"]}
+    assert slots["TEST 1001"]["routes"] == [{"group": "intro-options", "route": 0, "preferred": True}]
+    assert slots["TEST 1002"]["routes"] == slots["TEST 1001"]["routes"]
+    assert slots["TEST 1003"]["alternatives"] == {"requirement": "Synthetic core", "shown": "Substitution route",
+                                                  "others": ["Sequence A"]}
+    assert slots["TEST 1003"]["routes"] == [{"group": "intro-options", "route": 1, "preferred": False}]
+    # Requirements outside any choice of routes carry no route path.
+    assert all("routes" not in slot for slot in graph(client).json["requirements"] if slot["groupId"] != "core")
 
 
-def test_a_preferred_route_is_shown_over_the_first(client, make_user, login_as, custom_programs):
+def test_a_preferred_route_is_marked_over_the_first(client, make_user, login_as, custom_programs):
     write, base = custom_programs
     base["groups"][0]["rule"]["children"][1]["preferred"] = True
     write(base)
     login_as(make_user())
-    first = graph(client).json["requirements"][0]
-    assert first["options"] == ["TEST 1003"]
-    assert first["alternatives"]["others"] == ["Sequence A"]
+    slots = {slot["options"][0]: slot for slot in graph(client).json["requirements"] if slot["groupId"] == "core"}
+    assert slots["TEST 1003"]["routes"][0]["preferred"] is True
+    assert slots["TEST 1001"]["routes"][0]["preferred"] is False
+    assert slots["TEST 1003"]["alternatives"]["others"] == ["Sequence A"]
 
 
 def test_any_of_single_courses_is_one_choice(client, make_user, login_as, custom_programs):

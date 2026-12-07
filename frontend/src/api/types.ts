@@ -310,8 +310,22 @@ export interface RequirementSlot {
   kind: "course" | "choice";
   options: string[];
   constraints: RequirementConstraint[];
-  /** Set when the rule offers whole alternative routes; only the preferred one is listed. */
+  /** Set when the rule offers whole alternative routes: this slot's route and the others' names. */
   alternatives?: { requirement: string | null; shown: string; others: string[] };
+  /**
+   * The route choices that lead to this slot, outermost first. Every route is listed; the chart
+   * draws one route per choice (see chooseRoutes in the flow-chart model).
+   */
+  routes?: RouteStep[];
+}
+
+export interface RouteStep {
+  /** Id of the rule that offers the routes. */
+  group: string;
+  /** Position of this slot's route among them. */
+  route: number;
+  /** The catalog's preferred route, drawn when the student has started none. */
+  preferred: boolean;
 }
 
 export interface ProgramGraph {

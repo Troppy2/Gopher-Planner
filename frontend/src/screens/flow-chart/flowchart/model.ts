@@ -1,4 +1,4 @@
-import type { Course, PrerequisiteExpression, ProgramGraph, RequirementConstraint, RequirementSlot, TermId } from "@/api/types";
+import type { Course, PrerequisiteExpression, ProgramGraph, RequirementConstraint, RequirementSlot, RouteStep, TermId } from "@/api/types";
 
 /** Where the student stands on one course. "none" means not taken and not in the plan. */
 export type FlowStatus = "done" | "prog" | "plan" | "none";
@@ -108,6 +108,33 @@ export function isSinglePick(constraints: RequirementConstraint[]) {
   return sets.size <= 1 && counts.some((c) => c.minCourses === 1) && counts.some((c) => c.maxCourses === 1);
 }
 
+const routeKey = (s: RouteStep) => `${s.group}#${s.route}`;
+
+/**
+ * Keep one route per choice of routes ("Linear Algebra: CSCI 2033, or MATH 2243 + 4242"):
+ * the route with the most courses the student has taken, is taking or has planned, then the
+ * catalog's preferred one, then the first. Slots outside any choice are always kept.
+ */
+export function chooseRoutes(slots: RequirementSlot[], isPicked: (code: string) => boolean) {
+  const score = new Map<string, number>();
+  const steps = new Map<string, RouteStep[]>();
+  for (const slot of slots) {
+    const picked = slot.options.filter(isPicked).length;
+    for (const step of slot.routes ?? []) {
+      score.set(routeKey(step), (score.get(routeKey(step)) ?? 0) + picked);
+      if (!steps.has(step.group)) steps.set(step.group, []);
+      if (!steps.get(step.group)!.some((s) => s.route === step.route)) steps.get(step.group)!.push(step);
+    }
+  }
+  const chosen = new Map<string, number>();
+  for (const [group, routes] of steps) {
+    const best = [...routes].sort((a, b) =>
+      (score.get(routeKey(b)) ?? 0) - (score.get(routeKey(a)) ?? 0) || Number(b.preferred) - Number(a.preferred) || a.route - b.route)[0];
+    chosen.set(group, best.route);
+  }
+  return slots.filter((slot) => (slot.routes ?? []).every((step) => chosen.get(step.group) === step.route));
+}
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function shortRule(c: RequirementConstraint) {
@@ -158,7 +185,9 @@ export function buildFlowModel(graph: ProgramGraph, courses: Course[], currentTe
   };
   const courseItems = new Set<string>();
 
+  const onRoute = new Set(chooseRoutes(graph.requirements, (code) => stateOf(code).status !== "none"));
   graph.requirements.forEach((slot, order) => {
+    if (!onRoute.has(slot)) return;
     const base = { id: slot.id, groupId: slot.groupId, order, ...(slot.alternatives ? { alternatives: slot.alternatives } : {}) };
     const single = slot.kind === "course" || isSinglePick(slot.constraints);
     const options = slot.options.map((code) => ({ ...stateOf(code), code }));
