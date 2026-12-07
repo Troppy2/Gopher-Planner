@@ -12,15 +12,17 @@ interface Props {
   footer?: ReactNode;
   closeLabel?: string;
   modal?: boolean;
+  /** Where focus goes when the drawer closes; call `event.preventDefault()` to place it yourself. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /** Side drawer on desktop, bottom sheet under 768px (see index.css). Radix traps and restores focus. */
-export function Drawer({ open, onOpenChange, title, subtitle, children, footer, closeLabel = "Close", modal = true }: Props) {
+export function Drawer({ open, onOpenChange, title, subtitle, children, footer, closeLabel = "Close", modal = true, onCloseAutoFocus }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange} modal={modal}>
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
-        <Dialog.Content className="drawer" aria-describedby={undefined}>
+        <Dialog.Content className="drawer" aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
           <div className="grab" aria-hidden />
           <div className="dh">
             <div>

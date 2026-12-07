@@ -73,17 +73,62 @@ describe("FlowchartView", () => {
     expect(onOpen).toHaveBeenCalledWith("CSCI 5801");
   });
 
-  it("caps an open card at eight rows with a +N more button", async () => {
-    const big = buildFlowModel({
-      ...graph,
-      requirements: [{ ...graph.requirements[8], options: Array.from({ length: 12 }, (_, i) => `CSCI 5${String(i).padStart(3, "0")}`) }],
-    }, []);
-    render(<FlowchartView model={big} selected={null} onOpen={() => {}} />);
+  const bigModel = (picked: Parameters<typeof buildFlowModel>[1] = []) => buildFlowModel({
+    ...graph,
+    requirements: [{ ...graph.requirements[8], options: Array.from({ length: 12 }, (_, i) => `CSCI 5${String(i).padStart(3, "0")}`) }],
+  }, picked);
+  // Rows drawn on the chart; the modal drawer hides the chart from role queries while it is open.
+  const cardRows = (c: HTMLElement) => c.querySelectorAll('[data-item="electives"] [data-row]');
+
+  it("caps an open card at eight rows and lists every option in a side drawer (#49)", async () => {
+    const { container } = render(<FlowchartView model={bigModel([course("CSCI 5011", "plan", "Fall 2027")])} selected={null} onOpen={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: /^Technical electives/ }));
-    expect(screen.getAllByRole("button", { name: /^CSCI 5\d{3}, / })).toHaveLength(8);
-    await userEvent.click(screen.getByRole("button", { name: "+4 more" }));
-    expect(screen.getAllByRole("button", { name: /^CSCI 5\d{3}, / })).toHaveLength(12);
-    expect(screen.getByRole("button", { name: "Show fewer" })).toBeInTheDocument();
+    expect(cardRows(container)).toHaveLength(8);
+    const height = container.querySelector('[data-item="electives"] .fc-box')!.getAttribute("height");
+
+    await userEvent.click(screen.getByRole("button", { name: "+4 more, show all 12 options" }));
+    const drawer = screen.getByRole("dialog", { name: "Technical electives" });
+    // The card on the chart keeps its size; the full list is in the drawer, picked option first.
+    expect(cardRows(container)).toHaveLength(8);
+    expect(container.querySelector('[data-item="electives"] .fc-box')!.getAttribute("height")).toBe(height);
+    const rows = within(drawer).getAllByRole("button", { name: /^CSCI 5\d{3}, / });
+    expect(rows).toHaveLength(12);
+    expect(rows[0]).toHaveAccessibleName("CSCI 5011, Fall 2027");
+    expect(within(drawer).getByRole("heading", { name: "Taken or planned" })).toBeInTheDocument();
+    expect(within(drawer).getByRole("heading", { name: "Other options" })).toBeInTheDocument();
+  });
+
+  it("opens a course from the option drawer and closes the drawer", async () => {
+    const onOpen = vi.fn();
+    render(<FlowchartView model={bigModel()} selected={null} onOpen={onOpen} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Technical electives/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^\+4 more/ }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^CSCI 5010, / }));
+    expect(onOpen).toHaveBeenCalledWith("CSCI 5010");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("filters the option drawer by code", async () => {
+    render(<FlowchartView model={bigModel()} selected={null} onOpen={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Technical electives/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^\+4 more/ }));
+    const drawer = within(screen.getByRole("dialog"));
+    await userEvent.type(drawer.getByRole("searchbox", { name: "Filter options" }), "5011");
+    expect(drawer.getAllByRole("button", { name: /^CSCI 5\d{3}, / }).map((b) => b.getAttribute("aria-label"))).toEqual(["CSCI 5011, Not planned"]);
+    expect(drawer.getByRole("status")).toHaveTextContent("Showing 1 of 12");
+    await userEvent.clear(drawer.getByRole("searchbox", { name: "Filter options" }));
+    await userEvent.type(drawer.getByRole("searchbox", { name: "Filter options" }), "MATH");
+    expect(drawer.getByRole("status")).toHaveTextContent("No options match");
+  });
+
+  it("returns focus to +N more when the option drawer is closed", async () => {
+    render(<FlowchartView model={bigModel()} selected={null} onOpen={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Technical electives/ }));
+    const more = screen.getByRole("button", { name: /^\+4 more/ });
+    await userEvent.click(more);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(more).toHaveFocus());
   });
 
   it("on hover, shows what a course unlocks strongly and what it needs faintly", () => {

@@ -3,6 +3,7 @@ import type { FlowCardItem, FlowCourseItem, FlowEdge, FlowItem, FlowModel, Optio
 import { layoutFlow, assignColumns, type PlacedItem, type Size } from "../flowchart/layout";
 import { chainColors, downstreamItems, edgeKey, upstreamItems } from "../flowchart/chains";
 import { optionStatus, othersText, routesText, statusText, wrap } from "../flowchart/text";
+import { OptionsDrawer } from "./OptionsDrawer";
 
 /** Zoom controls the screen's toolbar drives. */
 export interface FlowchartControls {
@@ -52,12 +53,13 @@ function sortedOptions(card: FlowCardItem) {
   return [...card.picked, ...card.options.filter((o) => !picked.has(o.code))];
 }
 
-function textFor(item: FlowItem, open: boolean, all: boolean): ItemText {
+function textFor(item: FlowItem, open: boolean): ItemText {
   if (item.kind === "course") {
     return { kind: "course", others: item.otherOptions.length ? othersText(item.otherOptions.length) : null };
   }
   const options = sortedOptions(item);
-  const shown = !open ? [] : all ? options : options.slice(0, MAX_ROWS);
+  // The rest of a long list opens in a side drawer, so the card never grows past MAX_ROWS.
+  const shown = open ? options.slice(0, MAX_ROWS) : [];
   const extra = item.singlePick ? 0 : WIDE_EXTRA;
   return {
     kind: "card",
@@ -96,7 +98,7 @@ function rowTops(t: CardText) {
 function sizeOf(t: ItemText): Size {
   if (t.kind === "course") return { w: W, h: 8 + CODE_H + LINE_H + (t.others ? SMALL_H : 0) + 8 };
   const { end } = rowTops(t);
-  const more = t.hidden > 0 || t.rows.length > MAX_ROWS ? ROW_H : 0;
+  const more = t.hidden > 0 ? ROW_H : 0;
   return { w: t.w, h: t.rows.length ? end + more + 6 : headerHeight(t) };
 }
 
@@ -136,7 +138,8 @@ type Focus = "active" | "next" | "before" | "dim" | null;
 /** Prerequisite flowchart of a major: columns are prerequisite depth, arrows point right. */
 export const FlowchartView = forwardRef<FlowchartControls, Props>(function FlowchartView({ model, selected, onOpen }, ref) {
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  const [all, setAll] = useState<Set<string>>(() => new Set());
+  /** Card whose full option list is open in the side drawer. */
+  const [listed, setListed] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
   // Until the student zooms, the chart grows to fill wide screens; "Reset view" turns this back on.
@@ -145,8 +148,8 @@ export const FlowchartView = forwardRef<FlowchartControls, Props>(function Flowc
 
   const byId = useMemo(() => new Map(model.items.map((i) => [i.id, i])), [model]);
   const texts = useMemo(
-    () => new Map(model.items.map((i) => [i.id, textFor(i, open.has(i.id), all.has(i.id))])),
-    [model, open, all],
+    () => new Map(model.items.map((i) => [i.id, textFor(i, open.has(i.id))])),
+    [model, open],
   );
   const layout = useMemo(
     () => layoutFlow(model.items, model.edges, { colGap: 56, rowGap: 18, size: (i) => sizeOf(texts.get(i.id)!) }),
@@ -253,6 +256,19 @@ export const FlowchartView = forwardRef<FlowchartControls, Props>(function Flowc
     .map((e) => ({ e, chain: chains.get(edgeKey(e)), focus: edgeFocus(e) }))
     .sort((a, b) => Number(a.chain != null) - Number(b.chain != null) || Number(a.focus === "next") - Number(b.focus === "next"));
 
+  const listedCard = listed ? byId.get(listed) : undefined;
+  // Closing the list returns focus to its "+N more" button; picking a course leaves focus to the course drawer.
+  const picking = useRef(false);
+  const restoreFocus = (event: Event, id: string) => {
+    event.preventDefault();
+    if (picking.current) {
+      picking.current = false;
+      return;
+    }
+    const item = [...(scrollRef.current?.querySelectorAll<SVGGElement>("[data-item]") ?? [])].find((g) => g.dataset.item === id);
+    item?.querySelector<SVGGElement>(".fc-row.more")?.focus();
+  };
+
   // Column by column, top to bottom, so Tab moves through the chart in reading order.
   const ordered = layout.columns.flat().map((id) => byId.get(id)!);
 
@@ -312,13 +328,27 @@ export const FlowchartView = forwardRef<FlowchartControls, Props>(function Flowc
                   <CardNode item={item} text={t as CardText} size={p} active={focus === "active"} open={open.has(item.id)}
                     selected={selected} onOpen={onOpen} unlocked={unlockedRows}
                     events={{ ...hover, ...pressable(() => setOpen((s) => toggle(s, item.id))) }}
-                    onMore={() => setAll((s) => toggle(s, item.id))} />
+                    onMore={() => setListed(item.id)} />
                 )}
               </g>
             );
           })}
         </g>
       </svg>
+      {listedCard?.kind === "card" && (
+        <OptionsDrawer
+          key={listedCard.id}
+          card={listedCard}
+          selected={selected}
+          onClose={() => setListed(null)}
+          onPick={(code) => {
+            picking.current = true;
+            setListed(null);
+            onOpen(code);
+          }}
+          onCloseAutoFocus={(event) => restoreFocus(event, listedCard.id)}
+        />
+      )}
     </div>
   );
 });
@@ -377,7 +407,7 @@ function CardNode({ item, text, size, active, open, selected, unlocked, events, 
   lines.push(<text key="sum" className="fc-small strong" x={PAD} y={y}>{text.summary}</text>);
   const headerH = headerHeight(text);
   const { tops, end } = rowTops(text);
-  const moreLabel = text.hidden > 0 ? `+${text.hidden} more` : text.rows.length > MAX_ROWS ? "Show fewer" : null;
+  const moreLabel = text.hidden > 0 ? `+${text.hidden} more` : null;
   const label = [item.label, ...item.rules, text.summary].join(", ");
   return (
     <g className={`fc-card${open ? " open" : ""}`}>
@@ -407,7 +437,8 @@ function CardNode({ item, text, size, active, open, selected, unlocked, events, 
         );
       })}
       {moreLabel && (
-        <g className="fc-row more" transform={`translate(0,${end})`} aria-label={moreLabel} {...pressable(onMore)}>
+        <g className="fc-row more" transform={`translate(0,${end})`} aria-label={`${moreLabel}, show all ${item.options.length} options`}
+          aria-haspopup="dialog" {...pressable(onMore)}>
           <rect className="fc-hit" x={4} width={size.w - 8} height={ROW_H} rx={4} />
           <text className="fc-more" x={PAD} y={16}>{moreLabel}</text>
         </g>
