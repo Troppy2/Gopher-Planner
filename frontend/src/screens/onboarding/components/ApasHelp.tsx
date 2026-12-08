@@ -26,7 +26,7 @@ export function ApasHelp() {
         <ol className="apas-help-steps">
           <li>
             <b>Open MyU.</b> Sign in at{" "}
-            <a href="https://myu.umn.edu" target="_blank" rel="noopener noreferrer">
+            <a href="https://umn.uachieve.com/" target="_blank" rel="noopener noreferrer">
               myu.umn.edu <ExternalLink className="ic sm" aria-hidden />
             </a>{" "}
             and select the <b>Academics</b> tab at the top.
